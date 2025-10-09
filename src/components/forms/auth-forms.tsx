@@ -1,0 +1,229 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Alert } from "@/components/ui/alert";
+import { api } from "@/lib/api";
+import { useSession } from "@/providers/session-provider";
+
+const loginSchema = z.object({
+  email: z.string().email("กรุณากรอกอีเมลให้ถูกต้อง"),
+  password: z.string().min(6, "กรุณากรอกรหัสผ่านอย่างน้อย 6 ตัวอักษร"),
+});
+
+type LoginSchema = z.infer<typeof loginSchema>;
+
+const registerSchema = z
+  .object({
+    role: z.enum(["student", "instructor"]),
+    fullName: z.string().min(2, "กรุณากรอกชื่อ-สกุล"),
+    email: z.string().email("กรุณากรอกอีเมลให้ถูกต้อง"),
+    password: z.string().min(8, "รหัสผ่านต้องไม่น้อยกว่า 8 ตัวอักษร"),
+    gender: z.enum(["male", "female"]),
+    birthdate: z.string().min(1, "กรุณาเลือกวันเกิด"),
+    classCode: z.string().optional(),
+  })
+  .refine(
+    (data) => data.role === "instructor" || Boolean(data.classCode),
+    "นักเรียนต้องกรอกรหัสชั้นเรียน",
+  );
+
+type RegisterSchema = z.infer<typeof registerSchema>;
+
+export function LoginForm() {
+  const router = useRouter();
+  const { setSession } = useSession();
+  const [error, setError] = useState<string>();
+  const form = useForm<LoginSchema>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: "",
+      password: "",
+    },
+  });
+
+  const onSubmit = async (values: LoginSchema) => {
+    setError(undefined);
+    try {
+      const session = await api.login(values);
+      setSession(session);
+      router.push("/dashboard");
+    } catch (err) {
+      console.error(err);
+      setError("ไม่สามารถเข้าสู่ระบบได้ กรุณาตรวจสอบข้อมูลอีกครั้ง");
+    }
+  };
+
+  return (
+    <form
+      onSubmit={form.handleSubmit(onSubmit)}
+      className="flex flex-col gap-4"
+    >
+      {error && <Alert message={error} />}
+      <div>
+        <label className="mb-1 block text-sm font-medium">อีเมล</label>
+        <Input
+          type="email"
+          autoComplete="email"
+          {...form.register("email")}
+        />
+        {form.formState.errors.email && (
+          <p className="mt-1 text-xs text-rose-500">
+            {form.formState.errors.email.message}
+          </p>
+        )}
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium">รหัสผ่าน</label>
+        <Input
+          type="password"
+          autoComplete="current-password"
+          {...form.register("password")}
+        />
+        {form.formState.errors.password && (
+          <p className="mt-1 text-xs text-rose-500">
+            {form.formState.errors.password.message}
+          </p>
+        )}
+      </div>
+      <Button
+        type="submit"
+        loading={form.formState.isSubmitting}
+        className="w-full"
+      >
+        เข้าสู่ระบบ
+      </Button>
+    </form>
+  );
+}
+
+export function RegisterForm() {
+  const router = useRouter();
+  const { setSession } = useSession();
+  const [error, setError] = useState<string>();
+  const form = useForm<RegisterSchema>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: {
+      role: "student",
+      fullName: "",
+      email: "",
+      password: "",
+      gender: "female",
+      birthdate: "",
+      classCode: "",
+    },
+  });
+
+  const watchedRole = form.watch("role");
+
+  const onSubmit = async (values: RegisterSchema) => {
+    setError(undefined);
+    try {
+      const session = await api.register(values);
+      setSession(session);
+      router.push("/dashboard");
+    } catch (err) {
+      console.error(err);
+      setError("ไม่สามารถลงทะเบียนได้ กรุณาลองใหม่อีกครั้ง");
+    }
+  };
+
+  return (
+    <form
+      onSubmit={form.handleSubmit(onSubmit)}
+      className="grid grid-cols-1 gap-4 md:grid-cols-2"
+    >
+      {error && (
+        <div className="md:col-span-2">
+          <Alert message={error} />
+        </div>
+      )}
+      <div className="md:col-span-2">
+        <label className="mb-1 block text-sm font-medium">บทบาท</label>
+        <Select {...form.register("role")}>
+          <option value="student">นักเรียน</option>
+          <option value="instructor">ครูผู้สอน</option>
+        </Select>
+      </div>
+      <div className="md:col-span-2">
+        <label className="mb-1 block text-sm font-medium">ชื่อ-สกุล</label>
+        <Input {...form.register("fullName")} />
+        {form.formState.errors.fullName && (
+          <p className="mt-1 text-xs text-rose-500">
+            {form.formState.errors.fullName.message}
+          </p>
+        )}
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium">อีเมล</label>
+        <Input type="email" autoComplete="email" {...form.register("email")} />
+        {form.formState.errors.email && (
+          <p className="mt-1 text-xs text-rose-500">
+            {form.formState.errors.email.message}
+          </p>
+        )}
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium">รหัสผ่าน</label>
+        <Input
+          type="password"
+          autoComplete="new-password"
+          {...form.register("password")}
+        />
+        {form.formState.errors.password && (
+          <p className="mt-1 text-xs text-rose-500">
+            {form.formState.errors.password.message}
+          </p>
+        )}
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium">เพศ</label>
+        <Select {...form.register("gender")}>
+          <option value="female">หญิง</option>
+          <option value="male">ชาย</option>
+        </Select>
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium">วันเดือนปีเกิด</label>
+        <Input type="date" {...form.register("birthdate")} />
+        {form.formState.errors.birthdate && (
+          <p className="mt-1 text-xs text-rose-500">
+            {form.formState.errors.birthdate.message}
+          </p>
+        )}
+      </div>
+      {watchedRole === "student" && (
+        <div className="md:col-span-2">
+          <label className="mb-1 block text-sm font-medium">
+            รหัสชั้นเรียน (Class Code)
+          </label>
+          <Input
+            placeholder="เช่น ABC123"
+            {...form.register("classCode")}
+            autoComplete="off"
+          />
+          {form.formState.errors.classCode && (
+            <p className="mt-1 text-xs text-rose-500">
+              {form.formState.errors.classCode.message as string}
+            </p>
+          )}
+        </div>
+      )}
+      <div className="md:col-span-2">
+        <Button
+          type="submit"
+          loading={form.formState.isSubmitting}
+          className="w-full"
+        >
+          ลงทะเบียน
+        </Button>
+      </div>
+    </form>
+  );
+}
