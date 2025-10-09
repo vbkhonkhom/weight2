@@ -71,6 +71,32 @@ function doOptions(e) {
   return output;
 }
 
+// ===============================================================
+// --- ✅ [ฟังก์ชันใหม่] สำหรับสร้างหัวตารางทั้งหมด ---
+// ===============================================================
+/**
+ * สร้างหัวข้อคอลัมน์สำหรับทุกชีตที่จำเป็น
+ * ให้รันฟังก์ชันนี้ด้วยตนเองเป็นอันดับแรกเพื่อตั้งค่าโครงสร้างของ Spreadsheet
+ */
+function initializeSheetHeaders() {
+  const sheetKeys = Object.keys(SHEET_NAMES); //จะได้ ["USERS", "CLASSES", ...]
+
+  sheetKeys.forEach(key => {
+    const sheetName = SHEET_NAMES[key];
+    const headers = HEADERS[key];
+    try {
+      const sheet = getSheet(sheetName);
+      if (headers && headers.length > 0) {
+        sheet.clear(); // ล้างข้อมูลเก่าทิ้งทั้งหมด
+        sheet.appendRow(headers); // เพิ่มแถวหัวข้อ
+        Logger.log(`Headers created for sheet: ${sheetName}`);
+      }
+    } catch (error) {
+      Logger.log(`Error setting up sheet "${sheetName}": ${error.message}. Please ensure the sheet exists.`);
+    }
+  });
+}
+
 function handleRequest(method, e) {
   try {
     const action = (e?.parameter?.action || "").trim();
@@ -132,34 +158,17 @@ function handleRequest(method, e) {
 }
 
 function respond(data) {
-  const output = ContentService.createTextOutput(
+  return ContentService.createTextOutput(
     JSON.stringify({ success: true, data }),
   ).setMimeType(ContentService.MimeType.JSON);
-  
-  // เพิ่ม CORS headers
-  addCorsHeaders(output);
-  return output;
 }
 
 function respondError(message, status) {
-  const output = ContentService.createTextOutput(
+  return ContentService.createTextOutput(
     JSON.stringify({ success: false, error: message }),
   )
     .setMimeType(ContentService.MimeType.JSON)
     .setStatusCode(status || 500);
-    
-  // เพิ่ม CORS headers
-  addCorsHeaders(output);
-  return output;
-}
-
-function addCorsHeaders(output) {
-  // เพิ่ม CORS headers สำหรับ cross-origin requests
-  const headers = output.getHeaders();
-  headers['Access-Control-Allow-Origin'] = '*';
-  headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
-  headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With';
-  headers['Access-Control-Max-Age'] = '86400'; // 24 hours
 }
 
 function parseJsonSafe(body) {
@@ -743,65 +752,65 @@ function initializeStandards() {
  * Values are inclusive. Null min/max denotes unbounded (<= or >=).
  */
 const STANDARD_DATA = [
-  // BMI – Female
-  createBands("bmi", "female", 19, 24, [
+  // BMI – หญิง
+  createBands("bmi", "หญิง", 19, 24, [
     { category: "อ้วน", min: 28.64, max: null },
     { category: "ท้วม", min: 23.9, max: 28.63 },
     { category: "สมส่วน", min: 19.16, max: 23.89 },
     { category: "ผอม", min: 13.6, max: 19.15 },
     { category: "ผอมมาก", min: null, max: 13.59 },
   ]),
-  createBands("bmi", "female", 25, 29, [
+  createBands("bmi", "หญิง", 25, 29, [
     { category: "อ้วน", min: 31.92, max: null },
     { category: "ท้วม", min: 26.54, max: 31.91 },
     { category: "สมส่วน", min: 21.2, max: 26.53 },
     { category: "ผอม", min: 13.68, max: 21.19 },
     { category: "ผอมมาก", min: null, max: 13.67 },
   ]),
-  createBands("bmi", "female", 30, 34, [
+  createBands("bmi", "หญิง", 30, 34, [
     { category: "อ้วน", min: 32.19, max: null },
     { category: "ท้วม", min: 26.64, max: 32.18 },
     { category: "สมส่วน", min: 21.09, max: 26.63 },
     { category: "ผอม", min: 13.72, max: 21.08 },
     { category: "ผอมมาก", min: null, max: 13.71 },
   ]),
-  createBands("bmi", "female", 35, 39, [
+  createBands("bmi", "หญิง", 35, 39, [
     { category: "อ้วน", min: 32.85, max: null },
     { category: "ท้วม", min: 26.85, max: 32.84 },
     { category: "สมส่วน", min: 20.82, max: 26.84 },
     { category: "ผอม", min: 14.23, max: 20.81 },
     { category: "ผอมมาก", min: null, max: 14.22 },
   ]),
-  createBands("bmi", "female", 40, 44, [
+  createBands("bmi", "หญิง", 40, 44, [
     { category: "อ้วน", min: 31.94, max: null },
     { category: "ท้วม", min: 26.6, max: 31.93 },
     { category: "สมส่วน", min: 21.31, max: 26.59 },
     { category: "ผอม", min: 14.37, max: 21.3 },
     { category: "ผอมมาก", min: null, max: 14.36 },
   ]),
-  createBands("bmi", "female", 45, 49, [
+  createBands("bmi", "หญิง", 45, 49, [
     { category: "อ้วน", min: 31.65, max: null },
     { category: "ท้วม", min: 26.2, max: 31.64 },
     { category: "สมส่วน", min: 20.41, max: 26.19 },
     { category: "ผอม", min: 14.52, max: 20.4 },
     { category: "ผอมมาก", min: null, max: 14.51 },
   ]),
-  createBands("bmi", "female", 50, 54, [
+  createBands("bmi", "หญิง", 50, 54, [
     { category: "อ้วน", min: 31.49, max: null },
     { category: "ท้วม", min: 26.96, max: 31.48 },
     { category: "สมส่วน", min: 22.52, max: 26.95 },
     { category: "ผอม", min: 14.89, max: 22.51 },
     { category: "ผอมมาก", min: null, max: 14.88 },
   ]),
-  createBands("bmi", "female", 55, 59, [
+  createBands("bmi", "หญิง", 55, 59, [
     { category: "อ้วน", min: 31.23, max: null },
     { category: "ท้วม", min: 26.81, max: 31.22 },
     { category: "สมส่วน", min: 21.84, max: 26.8 },
     { category: "ผอม", min: 14.99, max: 21.83 },
     { category: "ผอมมาก", min: null, max: 14.98 },
   ]),
-  // BMI – Male
-  createBands("bmi", "male", 19, 24, [
+  // BMI – ชาย
+  createBands("bmi", "ชาย", 19, 24, [
     { category: "อ้วน", min: 29.42, max: null },
     { category: "ท้วม", min: 24.85, max: 29.41 },
     { category: "สมส่วน", min: 20.26, max: 24.84 },
@@ -858,56 +867,56 @@ const STANDARD_DATA = [
     { category: "ผอมมาก", min: null, max: 14.74 },
   ]),
   // Sit and Reach – Female
-  createBands("sit_and_reach", "female", 19, 24, [
+  createBands("sit_and_reach", "˭ԧ", 19, 24, [
     { category: "ดีมาก", min: 27, max: null },
     { category: "ดี", min: 20, max: 26 },
     { category: "ปานกลาง", min: 13, max: 19 },
     { category: "ต่ำ", min: 5, max: 12 },
     { category: "ต่ำมาก", min: null, max: 4 },
   ]),
-  createBands("sit_and_reach", "female", 25, 29, [
+  createBands("sit_and_reach", "˭ԧ", 25, 29, [
     { category: "ดีมาก", min: 26, max: null },
     { category: "ดี", min: 19, max: 25 },
     { category: "ปานกลาง", min: 12, max: 18 },
     { category: "ต่ำ", min: 4, max: 11 },
     { category: "ต่ำมาก", min: null, max: 3 },
   ]),
-  createBands("sit_and_reach", "female", 30, 34, [
+  createBands("sit_and_reach", "˭ԧ", 30, 34, [
     { category: "ดีมาก", min: 23, max: null },
     { category: "ดี", min: 17, max: 22 },
     { category: "ปานกลาง", min: 10, max: 16 },
     { category: "ต่ำ", min: 3, max: 9 },
     { category: "ต่ำมาก", min: null, max: 2 },
   ]),
-  createBands("sit_and_reach", "female", 35, 39, [
+  createBands("sit_and_reach", "˭ԧ", 35, 39, [
     { category: "ดีมาก", min: 22, max: null },
     { category: "ดี", min: 15, max: 21 },
     { category: "ปานกลาง", min: 8, max: 14 },
     { category: "ต่ำ", min: 1, max: 7 },
     { category: "ต่ำมาก", min: null, max: 0 },
   ]),
-  createBands("sit_and_reach", "female", 40, 44, [
+  createBands("sit_and_reach", "˭ԧ", 40, 44, [
     { category: "ดีมาก", min: 21, max: null },
     { category: "ดี", min: 14, max: 20 },
     { category: "ปานกลาง", min: 6, max: 13 },
     { category: "ต่ำ", min: -1, max: 5 },
     { category: "ต่ำมาก", min: null, max: -2 },
   ]),
-  createBands("sit_and_reach", "female", 45, 49, [
+  createBands("sit_and_reach", "˭ԧ", 45, 49, [
     { category: "ดีมาก", min: 20, max: null },
     { category: "ดี", min: 13, max: 19 },
     { category: "ปานกลาง", min: 6, max: 12 },
     { category: "ต่ำ", min: -1, max: 5 },
     { category: "ต่ำมาก", min: null, max: -2 },
   ]),
-  createBands("sit_and_reach", "female", 50, 54, [
+  createBands("sit_and_reach", "˭ԧ", 50, 54, [
     { category: "ดีมาก", min: 18, max: null },
     { category: "ดี", min: 11, max: 17 },
     { category: "ปานกลาง", min: 4, max: 10 },
     { category: "ต่ำ", min: -2, max: 3 },
     { category: "ต่ำมาก", min: null, max: -3 },
   ]),
-  createBands("sit_and_reach", "female", 55, 59, [
+  createBands("sit_and_reach", "˭ԧ", 55, 59, [
     { category: "ดีมาก", min: 18, max: null },
     { category: "ดี", min: 11, max: 17 },
     { category: "ปานกลาง", min: 4, max: 10 },
@@ -1029,56 +1038,56 @@ const STANDARD_DATA = [
     { category: "ต่ำมาก", min: null, max: 0.34 },
   ]),
   // Hand Grip Strength – Female
-  createBands("hand_grip", "female", 19, 24, [
+  createBands("hand_grip", "˭ԧ", 19, 24, [
     { category: "ดีมาก", min: 0.64, max: null },
     { category: "ดี", min: 0.56, max: 0.63 },
     { category: "ปานกลาง", min: 0.49, max: 0.55 },
     { category: "ต่ำ", min: 0.41, max: 0.48 },
     { category: "ต่ำมาก", min: null, max: 0.4 },
   ]),
-  createBands("hand_grip", "female", 25, 29, [
+  createBands("hand_grip", "˭ԧ", 25, 29, [
     { category: "ดีมาก", min: 0.68, max: null },
     { category: "ดี", min: 0.59, max: 0.67 },
     { category: "ปานกลาง", min: 0.5, max: 0.58 },
     { category: "ต่ำ", min: 0.41, max: 0.49 },
     { category: "ต่ำมาก", min: null, max: 0.4 },
   ]),
-  createBands("hand_grip", "female", 30, 34, [
+  createBands("hand_grip", "˭ԧ", 30, 34, [
     { category: "ดีมาก", min: 0.69, max: null },
     { category: "ดี", min: 0.63, max: 0.68 },
     { category: "ปานกลาง", min: 0.53, max: 0.62 },
     { category: "ต่ำ", min: 0.43, max: 0.52 },
     { category: "ต่ำมาก", min: null, max: 0.42 },
   ]),
-  createBands("hand_grip", "female", 35, 39, [
+  createBands("hand_grip", "˭ԧ", 35, 39, [
     { category: "ดีมาก", min: 0.63, max: null },
     { category: "ดี", min: 0.55, max: 0.62 },
     { category: "ปานกลาง", min: 0.46, max: 0.54 },
     { category: "ต่ำ", min: 0.38, max: 0.45 },
     { category: "ต่ำมาก", min: null, max: 0.37 },
   ]),
-  createBands("hand_grip", "female", 40, 44, [
+  createBands("hand_grip", "˭ԧ", 40, 44, [
     { category: "ดีมาก", min: 0.62, max: null },
     { category: "ดี", min: 0.54, max: 0.61 },
     { category: "ปานกลาง", min: 0.45, max: 0.53 },
     { category: "ต่ำ", min: 0.37, max: 0.44 },
     { category: "ต่ำมาก", min: null, max: 0.36 },
   ]),
-  createBands("hand_grip", "female", 45, 49, [
+  createBands("hand_grip", "˭ԧ", 45, 49, [
     { category: "ดีมาก", min: 0.61, max: null },
     { category: "ดี", min: 0.53, max: 0.6 },
     { category: "ปานกลาง", min: 0.44, max: 0.52 },
     { category: "ต่ำ", min: 0.36, max: 0.43 },
     { category: "ต่ำมาก", min: null, max: 0.35 },
   ]),
-  createBands("hand_grip", "female", 50, 54, [
+  createBands("hand_grip", "˭ԧ", 50, 54, [
     { category: "ดีมาก", min: 0.54, max: null },
     { category: "ดี", min: 0.47, max: 0.53 },
     { category: "ปานกลาง", min: 0.4, max: 0.46 },
     { category: "ต่ำ", min: 0.33, max: 0.39 },
     { category: "ต่ำมาก", min: null, max: 0.32 },
   ]),
-  createBands("hand_grip", "female", 55, 59, [
+  createBands("hand_grip", "˭ԧ", 55, 59, [
     { category: "ดีมาก", min: 0.52, max: null },
     { category: "ดี", min: 0.46, max: 0.51 },
     { category: "ปานกลาง", min: 0.39, max: 0.45 },
@@ -1143,56 +1152,56 @@ const STANDARD_DATA = [
     { category: "ต่ำมาก", min: null, max: 18 },
   ]),
   // Chair Stand � Female
-  createBands("chair_stand", "female", 19, 24, [
+  createBands("chair_stand", "˭ԧ", 19, 24, [
     { category: "���ҡ", min: 49, max: null },
     { category: "��", min: 41, max: 48 },
     { category: "�ҹ��ҧ", min: 33, max: 40 },
     { category: "���", min: 25, max: 32 },
     { category: "����ҡ", min: null, max: 24 },
   ]),
-  createBands("chair_stand", "female", 25, 29, [
+  createBands("chair_stand", "˭ԧ", 25, 29, [
     { category: "���ҡ", min: 46, max: null },
     { category: "��", min: 39, max: 45 },
     { category: "�ҹ��ҧ", min: 31, max: 38 },
     { category: "���", min: 24, max: 30 },
     { category: "����ҡ", min: null, max: 23 },
   ]),
-  createBands("chair_stand", "female", 30, 34, [
+  createBands("chair_stand", "˭ԧ", 30, 34, [
     { category: "���ҡ", min: 45, max: null },
     { category: "��", min: 38, max: 44 },
     { category: "�ҹ��ҧ", min: 30, max: 37 },
     { category: "���", min: 23, max: 29 },
     { category: "����ҡ", min: null, max: 22 },
   ]),
-  createBands("chair_stand", "female", 35, 39, [
+  createBands("chair_stand", "˭ԧ", 35, 39, [
     { category: "���ҡ", min: 43, max: null },
     { category: "��", min: 36, max: 42 },
     { category: "�ҹ��ҧ", min: 29, max: 35 },
     { category: "���", min: 22, max: 28 },
     { category: "����ҡ", min: null, max: 21 },
   ]),
-  createBands("chair_stand", "female", 40, 44, [
+  createBands("chair_stand", "˭ԧ", 40, 44, [
     { category: "���ҡ", min: 41, max: null },
     { category: "��", min: 34, max: 40 },
     { category: "�ҹ��ҧ", min: 27, max: 33 },
     { category: "���", min: 21, max: 26 },
     { category: "����ҡ", min: null, max: 20 },
   ]),
-  createBands("chair_stand", "female", 45, 49, [
+  createBands("chair_stand", "˭ԧ", 45, 49, [
     { category: "���ҡ", min: 36, max: null },
     { category: "��", min: 29, max: 35 },
     { category: "�ҹ��ҧ", min: 23, max: 28 },
     { category: "���", min: 17, max: 22 },
     { category: "����ҡ", min: null, max: 16 },
   ]),
-  createBands("chair_stand", "female", 50, 54, [
+  createBands("chair_stand", "˭ԧ", 50, 54, [
     { category: "���ҡ", min: 31, max: null },
     { category: "��", min: 25, max: 30 },
     { category: "�ҹ��ҧ", min: 19, max: 24 },
     { category: "���", min: 13, max: 18 },
     { category: "����ҡ", min: null, max: 12 },
   ]),
-  createBands("chair_stand", "female", 55, 59, [
+  createBands("chair_stand", "˭ԧ", 55, 59, [
     { category: "���ҡ", min: 30, max: null },
     { category: "��", min: 24, max: 29 },
     { category: "�ҹ��ҧ", min: 18, max: 23 },
@@ -1257,56 +1266,56 @@ const STANDARD_DATA = [
     { category: "����ҡ", min: null, max: 96 },
   ]),
   // Step Up and Down � Female
-  createBands("step_up", "female", 19, 24, [
+  createBands("step_up", "˭ԧ", 19, 24, [
     { category: "���ҡ", min: 178, max: null },
     { category: "��", min: 155, max: 177 },
     { category: "�ҹ��ҧ", min: 133, max: 154 },
     { category: "���", min: 110, max: 132 },
     { category: "����ҡ", min: null, max: 109 },
   ]),
-  createBands("step_up", "female", 25, 29, [
+  createBands("step_up", "˭ԧ", 25, 29, [
     { category: "���ҡ", min: 177, max: null },
     { category: "��", min: 153, max: 176 },
     { category: "�ҹ��ҧ", min: 129, max: 152 },
     { category: "���", min: 105, max: 128 },
     { category: "����ҡ", min: null, max: 104 },
   ]),
-  createBands("step_up", "female", 30, 34, [
+  createBands("step_up", "˭ԧ", 30, 34, [
     { category: "���ҡ", min: 176, max: null },
     { category: "��", min: 150, max: 175 },
     { category: "�ҹ��ҧ", min: 124, max: 149 },
     { category: "���", min: 98, max: 123 },
     { category: "����ҡ", min: null, max: 97 },
   ]),
-  createBands("step_up", "female", 35, 39, [
+  createBands("step_up", "˭ԧ", 35, 39, [
     { category: "���ҡ", min: 173, max: null },
     { category: "��", min: 148, max: 172 },
     { category: "�ҹ��ҧ", min: 123, max: 147 },
     { category: "���", min: 98, max: 122 },
     { category: "����ҡ", min: null, max: 97 },
   ]),
-  createBands("step_up", "female", 40, 44, [
+  createBands("step_up", "˭ԧ", 40, 44, [
     { category: "���ҡ", min: 171, max: null },
     { category: "��", min: 147, max: 170 },
     { category: "�ҹ��ҧ", min: 122, max: 146 },
     { category: "���", min: 97, max: 121 },
     { category: "����ҡ", min: null, max: 96 },
   ]),
-  createBands("step_up", "female", 45, 49, [
+  createBands("step_up", "˭ԧ", 45, 49, [
     { category: "���ҡ", min: 171, max: null },
     { category: "��", min: 145, max: 170 },
     { category: "�ҹ��ҧ", min: 119, max: 144 },
     { category: "���", min: 94, max: 118 },
     { category: "����ҡ", min: null, max: 93 },
   ]),
-  createBands("step_up", "female", 50, 54, [
+  createBands("step_up", "˭ԧ", 50, 54, [
     { category: "���ҡ", min: 170, max: null },
     { category: "��", min: 143, max: 169 },
     { category: "�ҹ��ҧ", min: 115, max: 142 },
     { category: "���", min: 88, max: 114 },
     { category: "����ҡ", min: null, max: 87 },
   ]),
-  createBands("step_up", "female", 55, 59, [
+  createBands("step_up", "˭ԧ", 55, 59, [
     { category: "���ҡ", min: 164, max: null },
     { category: "��", min: 138, max: 163 },
     { category: "�ҹ��ҧ", min: 111, max: 137 },
