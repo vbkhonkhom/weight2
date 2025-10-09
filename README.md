@@ -26,35 +26,51 @@ src/lib/              Utilities, ประเภทข้อมูล, client AP
 src/providers/        Session context
 ```
 
-## 🚀 การติดตั้งด่วน
+## การติดตั้งและใช้งาน
 
-### วิธีที่ 1: ใช้ Setup Script (แนะนำ)
-
-**สำหรับ Windows (PowerShell):**
-```powershell
-.\setup.ps1
-```
-
-**สำหรับ macOS/Linux:**
+### 1. Clone โปรเจค
 ```bash
-chmod +x setup.sh && ./setup.sh
+git clone <repository-url>
+cd WTHFitnessApp
 ```
 
-### วิธีที่ 2: เริ่มต้นใช้งาน (โหมดทดสอบในเครื่อง)
+### 2. ติดตั้ง Dependencies
+```bash
+npm install
+```
 
-1. ติดตั้ง dependencies
+### 3. ตั้งค่า Google Apps Script (สำคัญ!)
+📋 **อ่านไฟล์ [docs/gas-setup.md](docs/gas-setup.md) สำหรับคำแนะนำการตั้งค่าแบบละเอียด**
 
+**ขั้นตอนสั้น:**
+1. สร้าง Google Sheets ใหม่
+2. สร้าง Apps Script จากโค้ดใน `apps-script/main.gs`
+3. รันสคริปต์สร้าง API Keys:
    ```bash
-   npm install
+   node generate-keys.js
    ```
+4. ตั้งค่า Script Properties ใน Apps Script
+5. Deploy เป็น Web App
 
-2. รันด้วย mock API (ค่าเริ่มต้นเมื่อยังไม่ตั้งค่า Apps Script)
+### 4. ตั้งค่า Environment Variables
+ไฟล์ `.env.local` มีการตั้งค่าเบื้องต้นแล้ว แค่ใส่ URL ของ Apps Script:
+```env
+NEXT_PUBLIC_GAS_BASE_URL=YOUR_DEPLOYED_WEB_APP_URL_HERE
+```
 
-   ```bash
-   npm run dev
-   ```
+### 5. รันแอปพลิเคชัน
+```bash
+npm run dev
+```
 
-   เปิด <http://localhost:3000> แล้วลองลงทะเบียน/เข้าสู่ระบบได้ทันที ระบบจะใช้ข้อมูลตัวอย่างในหน่วยความจำ (ไม่บันทึกจริง)
+### 6. เปิดเบราว์เซอร์
+ไปที่ [http://localhost:3000](http://localhost:3000)
+
+### 7. ทดสอบการทำงาน
+- สร้างบัญชีใหม่
+- เข้าสู่ระบบ  
+- บันทึกผลการทดสอบ
+- ดูสถิติในหน้า Dashboard
 
 ## เชื่อมต่อกับ Google Sheets จริง
 
