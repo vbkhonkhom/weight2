@@ -1,6 +1,10 @@
-# WTH Fitness App (Google Sheets Edition)
+# 🏃‍♀️ WTH Fitness App
 
-ของขวัญสำหรับครูพลศึกษาและนักเรียน: ระบบเว็บแอปที่ช่วยจัดการชั้นเรียน บันทึกผลการทดสอบสมรรถภาพทางกาย และประเมินผลเทียบเกณฑ์กรมพลศึกษาสำหรับวัย 19 – 59 ปี โดยใช้ **Google Sheets + Google Apps Script** แทนฐานข้อมูลแบบดั้งเดิม
+ระบบประเมินสมรรถภาพทางกายสำหรับครูผู้สอนและนักเรียน ที่เชื่อมต่อกับ Google Sheets ผ่าน Google Apps Script
+
+![WTH Fitness App](https://img.shields.io/badge/Version-1.0.0-blue) ![Next.js](https://img.shields.io/badge/Next.js-15-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)
+
+**ของขวัญสำหรับครูพลศึกษาและนักเรียน**: ระบบเว็บแอปที่ช่วยจัดการชั้นเรียน บันทึกผลการทดสอบสมรรถภาพทางกาย และประเมินผลเทียบเกณฑ์กรมพลศึกษาสำหรับวัย 19 – 59 ปี โดยใช้ **Google Sheets + Google Apps Script** แทนฐานข้อมูลแบบดั้งเดิม
 
 ## Tech Stack
 
@@ -22,7 +26,21 @@ src/lib/              Utilities, ประเภทข้อมูล, client AP
 src/providers/        Session context
 ```
 
-## เริ่มต้นใช้งาน (โหมดทดสอบในเครื่อง)
+## 🚀 การติดตั้งด่วน
+
+### วิธีที่ 1: ใช้ Setup Script (แนะนำ)
+
+**สำหรับ Windows (PowerShell):**
+```powershell
+.\setup.ps1
+```
+
+**สำหรับ macOS/Linux:**
+```bash
+chmod +x setup.sh && ./setup.sh
+```
+
+### วิธีที่ 2: เริ่มต้นใช้งาน (โหมดทดสอบในเครื่อง)
 
 1. ติดตั้ง dependencies
 
