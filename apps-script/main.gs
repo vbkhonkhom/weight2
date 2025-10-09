@@ -7,7 +7,7 @@
  */
 
 const CONFIG = {
-  SHEET_ID: "REPLACE_WITH_YOUR_SHEET_ID",
+  SHEET_ID: SpreadsheetApp.getActiveSpreadsheet().getId(),
   TOKEN_TTL_HOURS: 12,
 };
 
@@ -61,6 +61,14 @@ function doGet(e) {
 
 function doPost(e) {
   return handleRequest("POST", e);
+}
+
+function doOptions(e) {
+  // Ю╦┬Ю╦╠Ю╦■Ю╦│Ю╦╡Ю╦ё CORS preflight requests
+  const output = ContentService.createTextOutput('OK')
+    .setMimeType(ContentService.MimeType.TEXT);
+  addCorsHeaders(output);
+  return output;
 }
 
 function handleRequest(method, e) {
@@ -124,17 +132,34 @@ function handleRequest(method, e) {
 }
 
 function respond(data) {
-  return ContentService.createTextOutput(
+  const output = ContentService.createTextOutput(
     JSON.stringify({ success: true, data }),
   ).setMimeType(ContentService.MimeType.JSON);
+  
+  // Ю╧─Ю╦·Ю╦╢Ю╧┬Ю╦║ CORS headers
+  addCorsHeaders(output);
+  return output;
 }
 
 function respondError(message, status) {
-  return ContentService.createTextOutput(
+  const output = ContentService.createTextOutput(
     JSON.stringify({ success: false, error: message }),
   )
     .setMimeType(ContentService.MimeType.JSON)
     .setStatusCode(status || 500);
+    
+  // Ю╧─Ю╦·Ю╦╢Ю╧┬Ю╦║ CORS headers
+  addCorsHeaders(output);
+  return output;
+}
+
+function addCorsHeaders(output) {
+  // Ю╧─Ю╦·Ю╦╢Ю╧┬Ю╦║ CORS headers Ю╦╙Ю╦ЁЮ╦╚Ю╦ёЮ╦╠Ю╦  cross-origin requests
+  const headers = output.getHeaders();
+  headers['Access-Control-Allow-Origin'] = '*';
+  headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+  headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With';
+  headers['Access-Control-Max-Age'] = '86400'; // 24 hours
 }
 
 function parseJsonSafe(body) {
@@ -1117,176 +1142,176 @@ const STANDARD_DATA = [
     { category: "Ю╦∙Ю╧┬Ю╦Ё", min: 19, max: 25 },
     { category: "Ю╦∙Ю╧┬Ю╦ЁЮ╦║Ю╦╡Ю╦│", min: null, max: 18 },
   ]),
-  // Chair Stand √ Female
+  // Chair Stand О©╫ Female
   createBands("chair_stand", "female", 19, 24, [
-    { category: "╢уар║", min: 49, max: null },
-    { category: "╢у", min: 41, max: 48 },
-    { category: "╩р╧║ер╖", min: 33, max: 40 },
-    { category: "╣Хс", min: 25, max: 32 },
-    { category: "╣Хсар║", min: null, max: 24 },
+    { category: "О©╫О©╫О©╫р║", min: 49, max: null },
+    { category: "О©╫О©╫", min: 41, max: 48 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 33, max: 40 },
+    { category: "О©╫О©╫О©╫", min: 25, max: 32 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 24 },
   ]),
   createBands("chair_stand", "female", 25, 29, [
-    { category: "╢уар║", min: 46, max: null },
-    { category: "╢у", min: 39, max: 45 },
-    { category: "╩р╧║ер╖", min: 31, max: 38 },
-    { category: "╣Хс", min: 24, max: 30 },
-    { category: "╣Хсар║", min: null, max: 23 },
+    { category: "О©╫О©╫О©╫р║", min: 46, max: null },
+    { category: "О©╫О©╫", min: 39, max: 45 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 31, max: 38 },
+    { category: "О©╫О©╫О©╫", min: 24, max: 30 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 23 },
   ]),
   createBands("chair_stand", "female", 30, 34, [
-    { category: "╢уар║", min: 45, max: null },
-    { category: "╢у", min: 38, max: 44 },
-    { category: "╩р╧║ер╖", min: 30, max: 37 },
-    { category: "╣Хс", min: 23, max: 29 },
-    { category: "╣Хсар║", min: null, max: 22 },
+    { category: "О©╫О©╫О©╫р║", min: 45, max: null },
+    { category: "О©╫О©╫", min: 38, max: 44 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 30, max: 37 },
+    { category: "О©╫О©╫О©╫", min: 23, max: 29 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 22 },
   ]),
   createBands("chair_stand", "female", 35, 39, [
-    { category: "╢уар║", min: 43, max: null },
-    { category: "╢у", min: 36, max: 42 },
-    { category: "╩р╧║ер╖", min: 29, max: 35 },
-    { category: "╣Хс", min: 22, max: 28 },
-    { category: "╣Хсар║", min: null, max: 21 },
+    { category: "О©╫О©╫О©╫р║", min: 43, max: null },
+    { category: "О©╫О©╫", min: 36, max: 42 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 29, max: 35 },
+    { category: "О©╫О©╫О©╫", min: 22, max: 28 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 21 },
   ]),
   createBands("chair_stand", "female", 40, 44, [
-    { category: "╢уар║", min: 41, max: null },
-    { category: "╢у", min: 34, max: 40 },
-    { category: "╩р╧║ер╖", min: 27, max: 33 },
-    { category: "╣Хс", min: 21, max: 26 },
-    { category: "╣Хсар║", min: null, max: 20 },
+    { category: "О©╫О©╫О©╫р║", min: 41, max: null },
+    { category: "О©╫О©╫", min: 34, max: 40 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 27, max: 33 },
+    { category: "О©╫О©╫О©╫", min: 21, max: 26 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 20 },
   ]),
   createBands("chair_stand", "female", 45, 49, [
-    { category: "╢уар║", min: 36, max: null },
-    { category: "╢у", min: 29, max: 35 },
-    { category: "╩р╧║ер╖", min: 23, max: 28 },
-    { category: "╣Хс", min: 17, max: 22 },
-    { category: "╣Хсар║", min: null, max: 16 },
+    { category: "О©╫О©╫О©╫р║", min: 36, max: null },
+    { category: "О©╫О©╫", min: 29, max: 35 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 23, max: 28 },
+    { category: "О©╫О©╫О©╫", min: 17, max: 22 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 16 },
   ]),
   createBands("chair_stand", "female", 50, 54, [
-    { category: "╢уар║", min: 31, max: null },
-    { category: "╢у", min: 25, max: 30 },
-    { category: "╩р╧║ер╖", min: 19, max: 24 },
-    { category: "╣Хс", min: 13, max: 18 },
-    { category: "╣Хсар║", min: null, max: 12 },
+    { category: "О©╫О©╫О©╫р║", min: 31, max: null },
+    { category: "О©╫О©╫", min: 25, max: 30 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 19, max: 24 },
+    { category: "О©╫О©╫О©╫", min: 13, max: 18 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 12 },
   ]),
   createBands("chair_stand", "female", 55, 59, [
-    { category: "╢уар║", min: 30, max: null },
-    { category: "╢у", min: 24, max: 29 },
-    { category: "╩р╧║ер╖", min: 18, max: 23 },
-    { category: "╣Хс", min: 12, max: 17 },
-    { category: "╣Хсар║", min: null, max: 11 },
+    { category: "О©╫О©╫О©╫р║", min: 30, max: null },
+    { category: "О©╫О©╫", min: 24, max: 29 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 18, max: 23 },
+    { category: "О©╫О©╫О©╫", min: 12, max: 17 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 11 },
   ]),
-  // Step Up and Down √ Male
+  // Step Up and Down О©╫ Male
   createBands("step_up", "male", 19, 24, [
-    { category: "╢уар║", min: 187, max: null },
-    { category: "╢у", min: 164, max: 186 },
-    { category: "╩р╧║ер╖", min: 141, max: 163 },
-    { category: "╣Хс", min: 118, max: 140 },
-    { category: "╣Хсар║", min: null, max: 117 },
+    { category: "О©╫О©╫О©╫р║", min: 187, max: null },
+    { category: "О©╫О©╫", min: 164, max: 186 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 141, max: 163 },
+    { category: "О©╫О©╫О©╫", min: 118, max: 140 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 117 },
   ]),
   createBands("step_up", "male", 25, 29, [
-    { category: "╢уар║", min: 184, max: null },
-    { category: "╢у", min: 161, max: 183 },
-    { category: "╩р╧║ер╖", min: 138, max: 160 },
-    { category: "╣Хс", min: 114, max: 137 },
-    { category: "╣Хсар║", min: null, max: 113 },
+    { category: "О©╫О©╫О©╫р║", min: 184, max: null },
+    { category: "О©╫О©╫", min: 161, max: 183 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 138, max: 160 },
+    { category: "О©╫О©╫О©╫", min: 114, max: 137 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 113 },
   ]),
   createBands("step_up", "male", 30, 34, [
-    { category: "╢уар║", min: 181, max: null },
-    { category: "╢у", min: 158, max: 180 },
-    { category: "╩р╧║ер╖", min: 134, max: 157 },
-    { category: "╣Хс", min: 111, max: 133 },
-    { category: "╣Хсар║", min: null, max: 110 },
+    { category: "О©╫О©╫О©╫р║", min: 181, max: null },
+    { category: "О©╫О©╫", min: 158, max: 180 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 134, max: 157 },
+    { category: "О©╫О©╫О©╫", min: 111, max: 133 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 110 },
   ]),
   createBands("step_up", "male", 35, 39, [
-    { category: "╢уар║", min: 179, max: null },
-    { category: "╢у", min: 155, max: 178 },
-    { category: "╩р╧║ер╖", min: 132, max: 154 },
-    { category: "╣Хс", min: 108, max: 131 },
-    { category: "╣Хсар║", min: null, max: 107 },
+    { category: "О©╫О©╫О©╫р║", min: 179, max: null },
+    { category: "О©╫О©╫", min: 155, max: 178 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 132, max: 154 },
+    { category: "О©╫О©╫О©╫", min: 108, max: 131 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 107 },
   ]),
   createBands("step_up", "male", 40, 44, [
-    { category: "╢уар║", min: 179, max: null },
-    { category: "╢у", min: 153, max: 178 },
-    { category: "╩р╧║ер╖", min: 128, max: 152 },
-    { category: "╣Хс", min: 102, max: 127 },
-    { category: "╣Хсар║", min: null, max: 101 },
+    { category: "О©╫О©╫О©╫р║", min: 179, max: null },
+    { category: "О©╫О©╫", min: 153, max: 178 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 128, max: 152 },
+    { category: "О©╫О©╫О©╫", min: 102, max: 127 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 101 },
   ]),
   createBands("step_up", "male", 45, 49, [
-    { category: "╢уар║", min: 177, max: null },
-    { category: "╢у", min: 152, max: 176 },
-    { category: "╩р╧║ер╖", min: 127, max: 151 },
-    { category: "╣Хс", min: 101, max: 126 },
-    { category: "╣Хсар║", min: null, max: 100 },
+    { category: "О©╫О©╫О©╫р║", min: 177, max: null },
+    { category: "О©╫О©╫", min: 152, max: 176 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 127, max: 151 },
+    { category: "О©╫О©╫О©╫", min: 101, max: 126 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 100 },
   ]),
   createBands("step_up", "male", 50, 54, [
-    { category: "╢уар║", min: 175, max: null },
-    { category: "╢у", min: 150, max: 174 },
-    { category: "╩р╧║ер╖", min: 125, max: 149 },
-    { category: "╣Хс", min: 100, max: 124 },
-    { category: "╣Хсар║", min: null, max: 99 },
+    { category: "О©╫О©╫О©╫р║", min: 175, max: null },
+    { category: "О©╫О©╫", min: 150, max: 174 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 125, max: 149 },
+    { category: "О©╫О©╫О©╫", min: 100, max: 124 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 99 },
   ]),
   createBands("step_up", "male", 55, 59, [
-    { category: "╢уар║", min: 174, max: null },
-    { category: "╢у", min: 149, max: 173 },
-    { category: "╩р╧║ер╖", min: 123, max: 148 },
-    { category: "╣Хс", min: 97, max: 122 },
-    { category: "╣Хсар║", min: null, max: 96 },
+    { category: "О©╫О©╫О©╫р║", min: 174, max: null },
+    { category: "О©╫О©╫", min: 149, max: 173 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 123, max: 148 },
+    { category: "О©╫О©╫О©╫", min: 97, max: 122 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 96 },
   ]),
-  // Step Up and Down √ Female
+  // Step Up and Down О©╫ Female
   createBands("step_up", "female", 19, 24, [
-    { category: "╢уар║", min: 178, max: null },
-    { category: "╢у", min: 155, max: 177 },
-    { category: "╩р╧║ер╖", min: 133, max: 154 },
-    { category: "╣Хс", min: 110, max: 132 },
-    { category: "╣Хсар║", min: null, max: 109 },
+    { category: "О©╫О©╫О©╫р║", min: 178, max: null },
+    { category: "О©╫О©╫", min: 155, max: 177 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 133, max: 154 },
+    { category: "О©╫О©╫О©╫", min: 110, max: 132 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 109 },
   ]),
   createBands("step_up", "female", 25, 29, [
-    { category: "╢уар║", min: 177, max: null },
-    { category: "╢у", min: 153, max: 176 },
-    { category: "╩р╧║ер╖", min: 129, max: 152 },
-    { category: "╣Хс", min: 105, max: 128 },
-    { category: "╣Хсар║", min: null, max: 104 },
+    { category: "О©╫О©╫О©╫р║", min: 177, max: null },
+    { category: "О©╫О©╫", min: 153, max: 176 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 129, max: 152 },
+    { category: "О©╫О©╫О©╫", min: 105, max: 128 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 104 },
   ]),
   createBands("step_up", "female", 30, 34, [
-    { category: "╢уар║", min: 176, max: null },
-    { category: "╢у", min: 150, max: 175 },
-    { category: "╩р╧║ер╖", min: 124, max: 149 },
-    { category: "╣Хс", min: 98, max: 123 },
-    { category: "╣Хсар║", min: null, max: 97 },
+    { category: "О©╫О©╫О©╫р║", min: 176, max: null },
+    { category: "О©╫О©╫", min: 150, max: 175 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 124, max: 149 },
+    { category: "О©╫О©╫О©╫", min: 98, max: 123 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 97 },
   ]),
   createBands("step_up", "female", 35, 39, [
-    { category: "╢уар║", min: 173, max: null },
-    { category: "╢у", min: 148, max: 172 },
-    { category: "╩р╧║ер╖", min: 123, max: 147 },
-    { category: "╣Хс", min: 98, max: 122 },
-    { category: "╣Хсар║", min: null, max: 97 },
+    { category: "О©╫О©╫О©╫р║", min: 173, max: null },
+    { category: "О©╫О©╫", min: 148, max: 172 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 123, max: 147 },
+    { category: "О©╫О©╫О©╫", min: 98, max: 122 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 97 },
   ]),
   createBands("step_up", "female", 40, 44, [
-    { category: "╢уар║", min: 171, max: null },
-    { category: "╢у", min: 147, max: 170 },
-    { category: "╩р╧║ер╖", min: 122, max: 146 },
-    { category: "╣Хс", min: 97, max: 121 },
-    { category: "╣Хсар║", min: null, max: 96 },
+    { category: "О©╫О©╫О©╫р║", min: 171, max: null },
+    { category: "О©╫О©╫", min: 147, max: 170 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 122, max: 146 },
+    { category: "О©╫О©╫О©╫", min: 97, max: 121 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 96 },
   ]),
   createBands("step_up", "female", 45, 49, [
-    { category: "╢уар║", min: 171, max: null },
-    { category: "╢у", min: 145, max: 170 },
-    { category: "╩р╧║ер╖", min: 119, max: 144 },
-    { category: "╣Хс", min: 94, max: 118 },
-    { category: "╣Хсар║", min: null, max: 93 },
+    { category: "О©╫О©╫О©╫р║", min: 171, max: null },
+    { category: "О©╫О©╫", min: 145, max: 170 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 119, max: 144 },
+    { category: "О©╫О©╫О©╫", min: 94, max: 118 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 93 },
   ]),
   createBands("step_up", "female", 50, 54, [
-    { category: "╢уар║", min: 170, max: null },
-    { category: "╢у", min: 143, max: 169 },
-    { category: "╩р╧║ер╖", min: 115, max: 142 },
-    { category: "╣Хс", min: 88, max: 114 },
-    { category: "╣Хсар║", min: null, max: 87 },
+    { category: "О©╫О©╫О©╫р║", min: 170, max: null },
+    { category: "О©╫О©╫", min: 143, max: 169 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 115, max: 142 },
+    { category: "О©╫О©╫О©╫", min: 88, max: 114 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 87 },
   ]),
   createBands("step_up", "female", 55, 59, [
-    { category: "╢уар║", min: 164, max: null },
-    { category: "╢у", min: 138, max: 163 },
-    { category: "╩р╧║ер╖", min: 111, max: 137 },
-    { category: "╣Хс", min: 84, max: 110 },
-    { category: "╣Хсар║", min: null, max: 83 },
+    { category: "О©╫О©╫О©╫р║", min: 164, max: null },
+    { category: "О©╫О©╫", min: 138, max: 163 },
+    { category: "О©╫р╧О©╫О©╫р╖", min: 111, max: 137 },
+    { category: "О©╫О©╫О©╫", min: 84, max: 110 },
+    { category: "О©╫О©╫О©╫О©╫р║", min: null, max: 83 },
   ]),
 ];
 
