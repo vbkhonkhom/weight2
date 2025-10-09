@@ -75,14 +75,27 @@ export default function DashboardPage() {
         description="ไม่สามารถดึงข้อมูลได้ กรุณาลองใหม่"
         actions={
           <Button variant="secondary" onClick={() => mutate()}>
-            ลองใหม่
+            🔄 ลองใหม่
           </Button>
         }
       >
-        <EmptyState
-          title="เกิดข้อผิดพลาดในการโหลดข้อมูล"
-          description="ตรวจสอบการตั้งค่า Apps Script URL และ API Key อีกครั้ง"
-        />
+        <div className="rounded-3xl border border-rose-500/30 bg-rose-500/10 p-6 text-center">
+          <div className="text-4xl mb-4">⚠️</div>
+          <h4 className="text-base font-semibold text-rose-600 mb-2">
+            เกิดข้อผิดพลาดในการโหลดข้อมูล
+          </h4>
+          <p className="text-sm text-rose-600/80 mb-4">
+            {error?.message || "ตรวจสอบการตั้งค่า Apps Script URL และ API Key อีกครั้ง"}
+          </p>
+          <div className="text-xs text-rose-600/60 bg-rose-500/5 rounded-lg p-3">
+            <p>💡 ขั้นตอนการแก้ไข:</p>
+            <ul className="text-left mt-2 space-y-1">
+              <li>1. ตรวจสอบไฟล์ .env.local</li>
+              <li>2. ยืนยันว่า Apps Script ได้ deploy แล้ว</li>
+              <li>3. ตรวจสอบว่า API Key ถูกต้อง</li>
+            </ul>
+          </div>
+        </div>
       </AppShell>
     );
   }
@@ -91,15 +104,23 @@ export default function DashboardPage() {
     return (
       <AppShell
         title="แดชบอร์ด"
-        description="กำลังดึงข้อมูลจาก Google Sheets"
+        description="🔄 กำลังดึงข้อมูลจาก Google Sheets..."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-32 animate-pulse rounded-3xl bg-surface-strong"
-            />
+              className="h-32 animate-pulse rounded-3xl bg-surface-strong border border-border shadow-sm relative overflow-hidden"
+            >
+              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-surface/50 to-transparent animate-shimmer"></div>
+            </div>
           ))}
+        </div>
+        <div className="text-center py-8">
+          <div className="inline-flex items-center gap-2 text-sm text-muted">
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-accent border-t-transparent"></div>
+            กำลังโหลดข้อมูลการทดสอบ...
+          </div>
         </div>
       </AppShell>
     );

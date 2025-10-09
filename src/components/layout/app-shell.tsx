@@ -38,13 +38,18 @@ export function AppShell({
       <header className="border-b border-border bg-surface-strong/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <Link href="/" className="block text-xl font-semibold">
+            <Link href="/" className="flex items-center gap-2 text-xl font-semibold">
+              <span className="text-accent">🏃‍♀️</span>
               WTH Fitness App
             </Link>
             {session?.user && (
-              <p className="text-sm text-muted">
-                {session.user.fullName} · {formatRole(session.user.role)}
-              </p>
+              <div className="flex items-center gap-2 mt-1">
+                <p className="text-sm text-muted">
+                  {session.user.fullName} · {formatRole(session.user.role)}
+                </p>
+                <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" 
+                      title="เชื่อมต่อแล้ว"></span>
+              </div>
             )}
           </div>
           <div className="flex items-center gap-3">

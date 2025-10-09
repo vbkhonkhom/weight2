@@ -22,11 +22,16 @@ export const TEST_DESCRIPTIONS: Record<TestType, string> = {
 };
 
 export const EVALUATION_ORDER: EvaluationCategory[] = [
-  "Excellent",
-  "Good",
-  "Fair",
-  "Below Average",
-  "Poor",
+  "ดีมาก",
+  "ดี", 
+  "ปานกลาง",
+  "ต่ำ",
+  "ต่ำมาก",
+  "สมส่วน",
+  "ผอม",
+  "ท้วม",
+  "อ้วน",
+  "ผอมมาก",
 ];
 
 export const STORAGE_KEYS = {

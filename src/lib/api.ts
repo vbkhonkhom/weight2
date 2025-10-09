@@ -55,23 +55,30 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
   if (API_KEY) {
     params.set("key", API_KEY);
   }
-  const queryString = toSearchParams(query);
-  if (queryString) {
-    queryString.split("&").forEach((pair) => {
-      const [k, v] = pair.split("=");
-      params.set(k, decodeURIComponent(v));
+  
+  // เพิ่ม query parameters
+  if (query) {
+    Object.entries(query).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        params.set(key, String(value));
+      }
     });
   }
 
   const url = `${BASE_URL}?${params.toString()}`;
+  
+  // สำหรับ POST request ให้ส่ง token และ body ใน payload
+  const requestBody = method === "POST" ? {
+    ...body,
+    ...(token ? { token } : {}),
+  } : undefined;
+
   const res = await fetch(url, {
     method,
     headers: {
       "Content-Type": "application/json",
-      "x-api-key": API_KEY,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
+    body: requestBody ? JSON.stringify(requestBody) : undefined,
     cache: "no-store",
   });
 
@@ -102,10 +109,16 @@ export const api = {
     birthdate: string;
     classCode?: string;
   }) {
+    // แปลงเพศเป็นภาษาไทยตาม Apps Script
+    const genderThai = input.gender === "male" ? "ชาย" : "หญิง";
+    
     return callApi<SessionPayload>({
       action: "register",
       method: "POST",
-      body: input,
+      body: {
+        ...input,
+        gender: genderThai,
+      },
     });
   },
 
@@ -185,6 +198,11 @@ const mockState = {
   token: "mock-token",
   results: [] as TestResult[],
 };
+
+// Helper function to convert Thai gender to English
+function convertThaiGenderToEnglish(thaiGender: string): "male" | "female" {
+  return thaiGender === "ชาย" ? "male" : "female";
+}
 
 const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
   const { action, body } = args;

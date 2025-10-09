@@ -56,7 +56,8 @@ export function LoginForm() {
       router.push("/dashboard");
     } catch (err) {
       console.error(err);
-      setError("ไม่สามารถเข้าสู่ระบบได้ กรุณาตรวจสอบข้อมูลอีกครั้ง");
+      const errorMessage = err instanceof Error ? err.message : "ไม่สามารถเข้าสู่ระบบได้";
+      setError(errorMessage);
     }
   };
 
@@ -130,7 +131,8 @@ export function RegisterForm() {
       router.push("/dashboard");
     } catch (err) {
       console.error(err);
-      setError("ไม่สามารถลงทะเบียนได้ กรุณาลองใหม่อีกครั้ง");
+      const errorMessage = err instanceof Error ? err.message : "ไม่สามารถลงทะเบียนได้";
+      setError(errorMessage);
     }
   };
 

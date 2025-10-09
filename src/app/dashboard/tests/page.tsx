@@ -63,23 +63,31 @@ export default function TestsPage() {
           </div>
         </div>
         <aside className="rounded-3xl border border-border bg-surface-strong/80 p-6 shadow-sm">
-          <h3 className="text-base font-semibold text-primary">
-            ขั้นตอนการเตรียมตัว
+          <h3 className="text-base font-semibold text-primary flex items-center gap-2">
+            📋 ขั้นตอนการเตรียมตัว
           </h3>
           <ul className="mt-4 space-y-3 text-sm text-muted">
-            <li className="rounded-2xl bg-surface px-4 py-3">
-              1. ตรวจสอบว่าได้วอร์มอัพและเตรียมอุปกรณ์ครบถ้วนตามคู่มือทดสอบ
+            <li className="rounded-2xl bg-surface px-4 py-3 flex items-start gap-3">
+              <span className="text-accent font-bold">1.</span>
+              <span>ตรวจสอบว่าได้วอร์มอัพและเตรียมอุปกรณ์ครบถ้วนตามคู่มือทดสอบ</span>
             </li>
-            <li className="rounded-2xl bg-surface px-4 py-3">
-              2. กรอกข้อมูลตามหน่วยที่กำหนด เช่น กิโลกรัม, เซนติเมตร หรือจำนวนครั้ง
+            <li className="rounded-2xl bg-surface px-4 py-3 flex items-start gap-3">
+              <span className="text-accent font-bold">2.</span>
+              <span>กรอกข้อมูลตามหน่วยที่กำหนด เช่น กิโลกรัม, เซนติเมตร หรือจำนวนครั้ง</span>
             </li>
-            <li className="rounded-2xl bg-surface px-4 py-3">
-              3. ระบบจะคำนวณค่าที่ต้องใช้เปรียบเทียบเกณฑ์มาตรฐานให้อัตโนมัติ
+            <li className="rounded-2xl bg-surface px-4 py-3 flex items-start gap-3">
+              <span className="text-accent font-bold">3.</span>
+              <span>ระบบจะคำนวณค่าที่ต้องใช้เปรียบเทียบเกณฑ์มาตรฐานให้อัตโนมัติ</span>
             </li>
           </ul>
-          <div className="mt-6 rounded-2xl bg-accent/10 p-4 text-xs text-accent">
-            หากมีการกรอกผิดพลาดสามารถบันทึกซ้ำเพื่อทับผลล่าสุดหรือแจ้งครูผู้สอนให้ตรวจสอบข้อมูลในชีต
-            `TestResults`
+          <div className="mt-6 rounded-2xl bg-accent/10 border border-accent/20 p-4 text-xs text-accent">
+            <div className="flex items-start gap-2">
+              <span className="text-lg">💡</span>
+              <div>
+                <p className="font-semibold mb-1">เคล็ดลับ:</p>
+                <p>หากมีการกรอกผิดพลาดสามารถบันทึกซ้ำเพื่อทับผลล่าสุด หรือแจ้งครูผู้สอนให้ตรวจสอบข้อมูลในชีต Google Sheets</p>
+              </div>
+            </div>
           </div>
         </aside>
       </div>

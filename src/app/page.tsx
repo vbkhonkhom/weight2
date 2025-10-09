@@ -29,12 +29,12 @@ export default function Home() {
       <section className="flex flex-col justify-between px-8 py-12 text-primary sm:px-12 lg:px-16">
         <div>
           <span className="inline-flex items-center rounded-full bg-accent/15 px-4 py-1 text-xs font-semibold text-accent">
-            WTH Fitness App
+            🏃‍♀️ WTH Fitness App
           </span>
           <h1 className="mt-6 text-3xl font-semibold leading-tight sm:text-4xl">
             ระบบประเมินสมรรถภาพทางกาย
             <br />
-            สำหรับครูผู้สอนและนักเรียน
+            <span className="text-accent">สำหรับครูผู้สอนและนักเรียน</span>
           </h1>
           <p className="mt-4 max-w-xl text-base text-muted">
             บันทึกผลการทดสอบ เปรียบเทียบกับเกณฑ์มาตรฐานของกรมพลศึกษา
@@ -43,7 +43,7 @@ export default function Home() {
           <ul className="mt-8 space-y-3 text-sm text-primary">
             {HIGHLIGHTS.map((item) => (
               <li key={item} className="flex items-start gap-3">
-                <span className="mt-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-accent/20 text-accent">
+                <span className="mt-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-accent/20 text-accent text-xs">
                   ✓
                 </span>
                 {item}
@@ -53,11 +53,14 @@ export default function Home() {
         </div>
         <div className="mt-12 rounded-3xl border border-border bg-surface-strong p-6 shadow-xl sm:p-8">
           <h2 className="text-lg font-semibold text-primary">
-            โครงสร้างข้อมูลที่ใช้
+            🗂️ โครงสร้างข้อมูลที่ใช้
           </h2>
           <p className="mt-2 text-sm text-muted">
-            โปรแกรมอ้างอิงชีต `Users`, `Classes`, `TestResults`
-            และ `Standards` ใน Google Sheets
+            โปรแกรมเชื่อมต่อกับ Google Sheets ผ่าน Apps Script 
+            อ้างอิงชีต <code className="bg-accent/10 px-2 py-1 rounded text-accent">Users</code>, 
+            <code className="bg-accent/10 px-2 py-1 rounded text-accent">Classes</code>, 
+            <code className="bg-accent/10 px-2 py-1 rounded text-accent">TestResults</code>
+            และ <code className="bg-accent/10 px-2 py-1 rounded text-accent">Standards</code>
             เพื่อประเมินผลตามช่วงอายุและเพศของนักเรียน
           </p>
         </div>
