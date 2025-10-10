@@ -60,6 +60,10 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
     });
   }
 
+  if (token && method === "GET") {
+    params.set("token", token);
+  }
+
 const url = `/api/gas?${params.toString()}`;
 
   // ส่ง token + body เฉพาะ POST
@@ -125,6 +129,7 @@ export const api = {
     password: string;
     gender: User["gender"];
     birthdate: string;
+    age?: number;
     classCode?: string;
     otpVerified?: boolean;
   }) {
@@ -236,6 +241,22 @@ export const api = {
   async importStudents(token: string, data: { classId: string; students: any[] }) {
     return callApi<{ success: boolean; imported: number }>({
       action: "importStudents",
+      method: "POST",
+      token,
+      body: data,
+    });
+  },
+
+  async createStudentRosterSheet(
+    token: string,
+    data: { classId: string; className: string; classCode: string },
+  ) {
+    return callApi<{
+      spreadsheetId: string;
+      spreadsheetUrl: string;
+      name: string;
+    }>({
+      action: "createRosterTemplate",
       method: "POST",
       token,
       body: data,
@@ -388,6 +409,13 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
     }
     case "standards": {
       return { standards: [] } as T;
+    }
+    case "createRosterTemplate": {
+      return {
+        spreadsheetId: "mock-spreadsheet-id",
+        spreadsheetUrl: "https://docs.google.com/spreadsheets/d/mock-spreadsheet-id",
+        name: "แบบฟอร์มรวบรวมนักศึกษา (Mock)",
+      } as T;
     }
     default:
       throw new ApiError(`Mock for action "${action}" not implemented`);

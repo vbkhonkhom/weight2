@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Search, 
-  Filter, 
-  ArrowUpDown, 
-  ArrowUp, 
+import {
+  Search,
+  Filter,
+  ArrowUpDown,
+  ArrowUp,
   ArrowDown,
   Medal,
   Trophy,
@@ -19,7 +19,8 @@ import {
   TrendingUp,
   TrendingDown,
   Download,
-  Eye
+  Eye,
+  Upload
 } from 'lucide-react';
 import { useSession } from '@/providers/session-provider';
 import { api } from '@/lib/api';
@@ -46,13 +47,14 @@ interface ClassDetailViewProps {
   classId: string;
   className: string;
   onBack: () => void;
+  onImportStudents?: (classId: string) => void;
 }
 
 type SortField = 'name' | 'age' | 'bmi' | 'bodyFat' | 'muscleMass' | 'overallScore' | 'lastTest';
 type SortDirection = 'asc' | 'desc';
 type FilterLevel = 'all' | 'excellent' | 'good' | 'average' | 'needs_improvement';
 
-export function ClassDetailView({ classId, className, onBack }: ClassDetailViewProps) {
+export function ClassDetailView({ classId, className, onBack, onImportStudents }: ClassDetailViewProps) {
   const { session } = useSession();
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
@@ -393,6 +395,12 @@ export function ClassDetailView({ classId, className, onBack }: ClassDetailViewP
           <p className="text-gray-600">จำนวนนักเรียน: {students.length} คน</p>
         </div>
         <div className="flex gap-2">
+          {onImportStudents && (
+            <Button onClick={() => onImportStudents(classId)}>
+              <Upload className="h-4 w-4 mr-2" />
+              นำเข้านักเรียน
+            </Button>
+          )}
           <Button onClick={exportData} variant="secondary">
             <Download className="h-4 w-4 mr-2" />
             ส่งออกข้อมูล

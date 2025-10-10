@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState, useRef } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { 
   Upload, 
   Download, 
@@ -17,16 +16,20 @@ import {
   Trash2,
   Eye,
   EyeOff,
-  Plus
+  Plus,
+  FileSpreadsheet
 } from 'lucide-react';
 import { useSession } from '@/providers/session-provider';
 import { api } from '@/lib/api';
 
+type StudentGender = 'male' | 'female';
+
 interface Student {
-  fullName: string;
-  email: string;
-  age?: number;
-  gender: 'male' | 'female';
+  studentId: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  gender?: StudentGender;
   birthdate?: string;
   row?: number; // For tracking original row in CSV
   errors?: string[];
@@ -45,7 +48,6 @@ interface ImportStudentsDialogProps {
 export function ImportStudentsDialog({ classData, onClose, onImportComplete }: ImportStudentsDialogProps) {
   const { session } = useSession();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [students, setStudents] = useState<Student[]>([]);
   const [importing, setImporting] = useState(false);
   const [validStudents, setValidStudents] = useState<Student[]>([]);
   const [invalidStudents, setInvalidStudents] = useState<Student[]>([]);
@@ -54,62 +56,157 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
   // Manual entry state
   const [manualStudent, setManualStudent] = useState<Partial<Student>>({
-    fullName: '',
+    studentId: '',
+    firstName: '',
+    lastName: '',
     email: '',
-    age: undefined,
     gender: 'female',
     birthdate: ''
   });
 
+  const [creatingSheet, setCreatingSheet] = useState(false);
+  const [latestSheetUrl, setLatestSheetUrl] = useState<string | null>(null);
+  const [latestSheetName, setLatestSheetName] = useState<string | null>(null);
+
+  const normalizeGender = (value?: string): StudentGender | undefined => {
+    if (!value) return undefined;
+    const normalized = value.trim().toLowerCase();
+    if (["ชาย", "male", "m"].includes(normalized)) return "male";
+    if (["หญิง", "female", "f"].includes(normalized)) return "female";
+    return undefined;
+  };
+
   const validateStudent = (student: Student): { isValid: boolean; errors: string[] } => {
     const errors: string[] = [];
 
-    if (!student.fullName || student.fullName.trim().length < 2) {
-      errors.push('ชื่อ-สกุลต้องมีอย่างน้อย 2 ตัวอักษร');
+    if (!student.studentId || student.studentId.trim().length < 3) {
+      errors.push('กรุณากรอกรหัสนักศึกษา (อย่างน้อย 3 ตัวอักษร)');
     }
 
-    if (!student.email || !student.email.includes('@')) {
+    if (!student.firstName || student.firstName.trim().length < 1) {
+      errors.push('กรุณากรอกชื่อ');
+    }
+
+    if (!student.lastName || student.lastName.trim().length < 1) {
+      errors.push('กรุณากรอกนามสกุล');
+    }
+
+    if (student.email && !student.email.includes('@')) {
       errors.push('อีเมลไม่ถูกต้อง');
     }
 
-    if (student.age && (student.age < 10 || student.age > 100)) {
-      errors.push('อายุต้องอยู่ระหว่าง 10-100 ปี');
+    if (student.birthdate && !/^\d{4}-\d{2}-\d{2}$/.test(student.birthdate)) {
+      errors.push('วันเกิดต้องอยู่ในรูปแบบ YYYY-MM-DD');
     }
 
-    if (!student.gender || !['male', 'female'].includes(student.gender)) {
-      errors.push('เพศต้องเป็น male หรือ female');
+    const gender = normalizeGender(student.gender);
+    if (student.gender && !gender) {
+      errors.push('เพศต้องเป็น male/female หรือ ชาย/หญิง');
+    }
+    if (gender) {
+      student.gender = gender;
     }
 
     return { isValid: errors.length === 0, errors };
   };
 
+  const headerHandlers = {
+    studentId: (student: Student, value: string) => {
+      student.studentId = value;
+    },
+    firstName: (student: Student, value: string) => {
+      student.firstName = value;
+    },
+    lastName: (student: Student, value: string) => {
+      student.lastName = value;
+    },
+    email: (student: Student, value: string) => {
+      student.email = value || undefined;
+    },
+    gender: (student: Student, value: string) => {
+      student.gender = normalizeGender(value);
+    },
+    birthdate: (student: Student, value: string) => {
+      student.birthdate = value || undefined;
+    },
+  } satisfies Record<string, (student: Student, value: string) => void>;
+
+  const headerAliases: Record<string, keyof typeof headerHandlers> = {
+    studentid: "studentId",
+    "รหัสนักศึกษา": "studentId",
+    firstname: "firstName",
+    "ชื่อ": "firstName",
+    lastname: "lastName",
+    "นามสกุล": "lastName",
+    email: "email",
+    "อีเมล": "email",
+    gender: "gender",
+    "เพศ": "gender",
+    birthdate: "birthdate",
+    "วันเกิด": "birthdate",
+  };
+
   const parseCSV = (csvText: string): Student[] => {
-    const lines = csvText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
-    
+    const lines = csvText
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => line.length > 0);
+
     if (lines.length === 0) return [];
 
-    // ตรวจสอบว่ามี header หรือไม่
-    const firstLine = lines[0].toLowerCase();
-    const hasHeader = firstLine.includes('ชื่อ') || firstLine.includes('name') || firstLine.includes('email');
-    
+    const headers = lines[0]
+      .split(',')
+      .map(col => col.trim().replace(/^"|"$/g, ''));
+    const hasHeader = headers.some(header => headerAliases[header.toLowerCase()]);
+
     const dataLines = hasHeader ? lines.slice(1) : lines;
-    
+
     return dataLines.map((line, index) => {
-      const columns = line.split(',').map(col => col.trim().replace(/"/g, ''));
-      
-      // Expected format: ชื่อ-สกุล, อีเมล, อายุ, เพศ, วันเกิด
+      const columns = line
+        .split(',')
+        .map(col => col.trim().replace(/^"|"$/g, ''));
+
       const student: Student = {
-        fullName: columns[0] || '',
-        email: columns[1] || '',
-        age: columns[2] ? parseInt(columns[2]) : undefined,
-        gender: (columns[3]?.toLowerCase() === 'male' || columns[3]?.toLowerCase() === 'ชาย') ? 'male' : 'female',
-        birthdate: columns[4] || '',
-        row: index + (hasHeader ? 2 : 1) // Track original row number
+        studentId: '',
+        firstName: '',
+        lastName: '',
+        email: '',
+        gender: undefined,
+        birthdate: '',
+        row: index + (hasHeader ? 2 : 1),
       };
+
+      if (hasHeader) {
+        headers.forEach((header, headerIndex) => {
+          const alias = headerAliases[header.toLowerCase()];
+          if (!alias) return;
+          const value = columns[headerIndex] || '';
+          headerHandlers[alias](student, value);
+        });
+      } else {
+        student.studentId = columns[0] || '';
+        student.firstName = columns[1] || '';
+        student.lastName = columns[2] || '';
+        student.email = columns[3] || '';
+        student.gender = normalizeGender(columns[4]);
+        student.birthdate = columns[5] || undefined;
+      }
 
       const validation = validateStudent(student);
       if (!validation.isValid) {
         student.errors = validation.errors;
+      } else {
+        student.studentId = student.studentId.trim();
+        student.firstName = student.firstName.trim();
+        student.lastName = student.lastName.trim();
+        if (student.email) {
+          student.email = student.email.trim();
+          if (student.email === '') student.email = undefined;
+        }
+        if (student.birthdate) {
+          student.birthdate = student.birthdate.trim();
+          if (student.birthdate === '') student.birthdate = undefined;
+        }
       }
 
       return student;
@@ -124,9 +221,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
     reader.onload = (e) => {
       const csvText = e.target?.result as string;
       const parsedStudents = parseCSV(csvText);
-      
-      setStudents(parsedStudents);
-      
+
       // แยกนักเรียนที่ valid และ invalid
       const valid = parsedStudents.filter(s => !s.errors || s.errors.length === 0);
       const invalid = parsedStudents.filter(s => s.errors && s.errors.length > 0);
@@ -139,17 +234,18 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
   };
 
   const handleAddManualStudent = () => {
-    if (!manualStudent.fullName || !manualStudent.email) {
-      alert('กรุณากรอกชื่อและอีเมลให้ครบถ้วน');
+    if (!manualStudent.studentId || !manualStudent.firstName || !manualStudent.lastName) {
+      alert('กรุณากรอกรหัสนักศึกษา ชื่อ และนามสกุลให้ครบถ้วน');
       return;
     }
 
     const student: Student = {
-      fullName: manualStudent.fullName,
-      email: manualStudent.email,
-      age: manualStudent.age,
+      studentId: manualStudent.studentId.trim(),
+      firstName: manualStudent.firstName.trim(),
+      lastName: manualStudent.lastName.trim(),
+      email: manualStudent.email?.trim() || undefined,
       gender: manualStudent.gender || 'female',
-      birthdate: manualStudent.birthdate || ''
+      birthdate: manualStudent.birthdate || undefined
     };
 
     const validation = validateStudent(student);
@@ -160,9 +256,10 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
     setValidStudents(prev => [...prev, student]);
     setManualStudent({
-      fullName: '',
+      studentId: '',
+      firstName: '',
+      lastName: '',
       email: '',
-      age: undefined,
       gender: 'female',
       birthdate: ''
     });
@@ -209,10 +306,10 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
   const downloadTemplate = () => {
     const template = [
-      'ชื่อ-สกุล,อีเมล,อายุ,เพศ,วันเกิด',
-      'สมชาย ใจดี,somchai@example.com,20,male,2004-01-15',
-      'สมหญิง สวยงาม,somying@example.com,19,female,2005-03-22',
-      'วิทยา เก่งมาก,witaya@example.com,21,male,2003-07-08'
+      'studentId,firstName,lastName,email,gender,birthdate',
+      '65012345,สมชาย,ใจดี,somchai@example.com,male,2004-01-15',
+      '65012346,สมหญิง,สวยงาม,somying@example.com,female,2005-03-22',
+      '65012347,วิทยา,เก่งมาก,,male,2004-07-08'
     ].join('\n');
 
     const blob = new Blob(['\ufeff' + template], { type: 'text/csv;charset=utf-8;' });
@@ -224,6 +321,44 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
   const removeStudent = (index: number) => {
     setValidStudents(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleCreateRosterSheet = async () => {
+    const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === 'true' || !session?.token;
+
+    try {
+      setCreatingSheet(true);
+      setLatestSheetUrl(null);
+      setLatestSheetName(null);
+
+      if (useMockData) {
+        const fakeUrl = 'https://docs.google.com/spreadsheets/d/mock-roster-template';
+        setLatestSheetUrl(fakeUrl);
+        setLatestSheetName('แบบฟอร์มรวบรวมนักศึกษา (Mock)');
+        alert('สร้างไฟล์ตัวอย่างสำหรับรวบรวมรายชื่อนักเรียน (Mock) แล้ว');
+        return;
+      }
+
+      if (!session?.token) {
+        alert('กรุณาเข้าสู่ระบบก่อนสร้างไฟล์ Google Sheet');
+        return;
+      }
+
+      const response = await api.createStudentRosterSheet(session.token, {
+        classId: classData.id,
+        className: classData.className,
+        classCode: classData.classCode,
+      });
+
+      setLatestSheetUrl(response.spreadsheetUrl);
+      setLatestSheetName(response.name);
+      alert('สร้างไฟล์ Google Sheet สำเร็จ! สามารถเปิดลิงก์เพื่อแชร์ให้นักเรียนกรอกข้อมูลได้');
+    } catch (error) {
+      console.error('Error creating roster sheet:', error);
+      alert('ไม่สามารถสร้างไฟล์ Google Sheet ได้ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setCreatingSheet(false);
+    }
   };
 
   return (
@@ -273,15 +408,31 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
           {/* CSV Import Mode */}
           {importMode === 'csv' && (
             <div className="space-y-4">
-              <div className="flex items-center gap-4">
-                <Button onClick={downloadTemplate} variant="secondary">
-                  <Download className="h-4 w-4 mr-2" />
-                  ดาวน์โหลดไฟล์ตัวอย่าง
-                </Button>
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:gap-3 gap-2">
+                  <Button onClick={downloadTemplate} variant="secondary">
+                    <Download className="h-4 w-4 mr-2" />
+                    ดาวน์โหลดไฟล์ตัวอย่าง
+                  </Button>
+                  <Button
+                    onClick={handleCreateRosterSheet}
+                    variant="secondary"
+                    loading={creatingSheet}
+                  >
+                    <FileSpreadsheet className="h-4 w-4 mr-2" />
+                    สร้าง Google Sheet รวบรวมข้อมูล
+                  </Button>
+                </div>
                 <span className="text-sm text-gray-500">
-                  ดาวน์โหลดไฟล์ตัวอย่างเพื่อดูรูปแบบที่ถูกต้อง
+                  ดาวน์โหลดไฟล์ตัวอย่างหรือสร้าง Google Sheet ใหม่เพื่อให้นักเรียนกรอกก่อนนำเข้า
                 </span>
               </div>
+
+              {latestSheetUrl && (
+                <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+                  สร้างไฟล์สำเร็จ: <a href={latestSheetUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline">{latestSheetName || 'เปิดไฟล์ใน Google Sheets'}</a>
+                </div>
+              )}
 
               <div>
                 <input
@@ -298,15 +449,21 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
               </div>
 
               {/* Format Instructions */}
-              <div className="bg-blue-50 p-4 rounded-lg">
-                <h4 className="font-medium text-blue-900 mb-2">รูปแบบไฟล์ CSV:</h4>
-                <div className="text-sm text-blue-700 space-y-1">
-                  <p>• คอลัมน์ที่ 1: ชื่อ-สกุล (บังคับ)</p>
-                  <p>• คอลัมน์ที่ 2: อีเมล (บังคับ)</p>
-                  <p>• คอลัมน์ที่ 3: อายุ (ไม่บังคับ)</p>
-                  <p>• คอลัมน์ที่ 4: เพศ (male/female หรือ ชาย/หญิง)</p>
-                  <p>• คอลัมน์ที่ 5: วันเกิด (รูปแบบ YYYY-MM-DD, ไม่บังคับ)</p>
+              <div className="bg-blue-50 p-4 rounded-lg space-y-2">
+                <div>
+                  <h4 className="font-medium text-blue-900 mb-2">รูปแบบไฟล์ CSV:</h4>
+                  <div className="text-sm text-blue-700 space-y-1">
+                    <p>• คอลัมน์ที่ 1: studentId (รหัสนักศึกษา - บังคับ)</p>
+                    <p>• คอลัมน์ที่ 2: firstName (ชื่อ - บังคับ)</p>
+                    <p>• คอลัมน์ที่ 3: lastName (นามสกุล - บังคับ)</p>
+                    <p>• คอลัมน์ที่ 4: email (ไม่บังคับ หากเว้นว่างระบบจะสร้างให้อัตโนมัติ)</p>
+                    <p>• คอลัมน์ที่ 5: gender (male/female หรือ ชาย/หญิง)</p>
+                    <p>• คอลัมน์ที่ 6: birthdate (รูปแบบ YYYY-MM-DD, ไม่บังคับ)</p>
+                  </div>
                 </div>
+                <p className="text-xs text-blue-600">
+                  เคล็ดลับ: คลิก &ldquo;สร้าง Google Sheet รวบรวมข้อมูล&rdquo; เพื่อสร้างไฟล์ออนไลน์ให้นักเรียนกรอกก่อนดาวน์โหลดเป็น CSV
+                </p>
               </div>
             </div>
           )}
@@ -317,45 +474,50 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
               <h3 className="text-lg font-medium">เพิ่มนักเรียนทีละคน</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 border rounded-lg">
                 <div>
-                  <label className="block text-sm font-medium mb-1">ชื่อ-สกุล *</label>
+                  <label className="block text-sm font-medium mb-1">รหัสนักศึกษา *</label>
                   <Input
-                    value={manualStudent.fullName || ''}
-                    onChange={(e) => setManualStudent(prev => ({ ...prev, fullName: e.target.value }))}
-                    placeholder="กรอกชื่อ-สกุล"
+                    value={manualStudent.studentId || ''}
+                    onChange={(e) => setManualStudent(prev => ({ ...prev, studentId: e.target.value }))}
+                    placeholder="เช่น 65012345"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">อีเมล *</label>
+                  <label className="block text-sm font-medium mb-1">อีเมล (ไม่บังคับ)</label>
                   <Input
                     type="email"
                     value={manualStudent.email || ''}
                     onChange={(e) => setManualStudent(prev => ({ ...prev, email: e.target.value }))}
-                    placeholder="กรอกอีเมล"
+                    placeholder="เว้นว่างได้ หากต้องการใช้อีเมลอัตโนมัติ"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">อายุ</label>
+                  <label className="block text-sm font-medium mb-1">ชื่อ *</label>
                   <Input
-                    type="number"
-                    min="10"
-                    max="100"
-                    value={manualStudent.age || ''}
-                    onChange={(e) => setManualStudent(prev => ({ ...prev, age: parseInt(e.target.value) || undefined }))}
-                    placeholder="กรอกอายุ"
+                    value={manualStudent.firstName || ''}
+                    onChange={(e) => setManualStudent(prev => ({ ...prev, firstName: e.target.value }))}
+                    placeholder="เช่น สมชาย"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">นามสกุล *</label>
+                  <Input
+                    value={manualStudent.lastName || ''}
+                    onChange={(e) => setManualStudent(prev => ({ ...prev, lastName: e.target.value }))}
+                    placeholder="เช่น ใจดี"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">เพศ</label>
                   <Select
                     value={manualStudent.gender || 'female'}
-                    onChange={(e) => setManualStudent(prev => ({ ...prev, gender: e.target.value as 'male' | 'female' }))}
+                    onChange={(e) => setManualStudent(prev => ({ ...prev, gender: e.target.value as StudentGender }))}
                   >
                     <option value="female">หญิง</option>
                     <option value="male">ชาย</option>
                   </Select>
                 </div>
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium mb-1">วันเกิด</label>
+                <div>
+                  <label className="block text-sm font-medium mb-1">วันเกิด (YYYY-MM-DD)</label>
                   <Input
                     type="date"
                     value={manualStudent.birthdate || ''}
@@ -386,9 +548,10 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="text-left p-2">ชื่อ-สกุล</th>
+                      <th className="text-left p-2">รหัสนักศึกษา</th>
+                      <th className="text-left p-2">ชื่อ</th>
+                      <th className="text-left p-2">นามสกุล</th>
                       <th className="text-left p-2">อีเมล</th>
-                      <th className="text-left p-2">อายุ</th>
                       <th className="text-left p-2">เพศ</th>
                       <th className="text-left p-2">จัดการ</th>
                     </tr>
@@ -396,10 +559,11 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                   <tbody>
                     {validStudents.map((student, index) => (
                       <tr key={index} className="border-t">
-                        <td className="p-2">{student.fullName}</td>
-                        <td className="p-2">{student.email}</td>
-                        <td className="p-2">{student.age || '-'}</td>
-                        <td className="p-2">{student.gender === 'male' ? 'ชาย' : 'หญิง'}</td>
+                        <td className="p-2">{student.studentId}</td>
+                        <td className="p-2">{student.firstName}</td>
+                        <td className="p-2">{student.lastName}</td>
+                        <td className="p-2">{student.email || '-'}</td>
+                        <td className="p-2">{student.gender ? (student.gender === 'male' ? 'ชาย' : 'หญิง') : '-'}</td>
                         <td className="p-2">
                           <Button
                             size="sm"
@@ -451,7 +615,8 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                         <tr key={index} className="border-t border-red-100">
                           <td className="p-2">{student.row || index + 1}</td>
                           <td className="p-2">
-                            {student.fullName} ({student.email})
+                            {student.studentId} - {student.firstName} {student.lastName}
+                            {student.email ? ` (${student.email})` : ''}
                           </td>
                           <td className="p-2 text-red-600">
                             {student.errors?.join(', ')}

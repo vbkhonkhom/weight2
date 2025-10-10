@@ -11,6 +11,10 @@ import { Select } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
 import { api } from "@/lib/api";
 import { useSession } from "@/providers/session-provider";
+import {
+  clearPendingRegistration,
+  savePendingRegistration,
+} from "@/lib/pending-registration";
 
 const loginSchema = z.object({
   email: z.string().email("กรุณากรอกอีเมลให้ถูกต้อง"),
@@ -109,13 +113,7 @@ export function RegisterForm() {
   const router = useRouter();
   const { setSession } = useSession();
   const [error, setError] = useState<string>();
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
-  const [otp, setOtp] = useState("");
-  const [otpError, setOtpError] = useState<string>();
-  const [sendingOtp, setSendingOtp] = useState(false);
-  const [verifyingOtp, setVerifyingOtp] = useState(false);
-  
+
   const form = useForm<RegisterSchema>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
@@ -131,80 +129,34 @@ export function RegisterForm() {
   });
 
   const watchedRole = form.watch("role");
-  const watchedEmail = form.watch("email");
-
-  const sendOTP = async () => {
-    if (!watchedEmail || !watchedEmail.includes("@")) {
-      setOtpError("กรุณากรอกอีเมลให้ถูกต้องก่อน");
-      return;
-    }
-    
-    setSendingOtp(true);
-    setOtpError(undefined);
-    try {
-      await api.sendOTP(watchedEmail);
-      setOtpSent(true);
-    } catch (err) {
-      console.error(err);
-      const errorMessage = err instanceof Error ? err.message : "ไม่สามารถส่ง OTP ได้";
-      setOtpError(errorMessage);
-    } finally {
-      setSendingOtp(false);
-    }
-  };
-
-  const verifyOTP = async () => {
-    if (!otp || otp.length !== 6) {
-      setOtpError("กรุณากรอกรหัส OTP 6 หลัก");
-      return;
-    }
-    
-    setVerifyingOtp(true);
-    setOtpError(undefined);
-    try {
-      await api.verifyOTP(watchedEmail, otp);
-      setOtpVerified(true);
-      setOtpError(undefined);
-      
-      // เมื่อยืนยัน OTP สำเร็จแล้ว ให้ทำการสมัครสมาชิกและเข้าสู่ระบบทันที
-      const formData = form.getValues();
-      const { token, user } = await api.register(formData);
-      setSession({ token, user });
-      router.push("/dashboard");
-      
-    } catch (err) {
-      console.error(err);
-      const errorMessage = err instanceof Error ? err.message : "ไม่สามารถยืนยัน OTP ได้";
-      setOtpError(errorMessage);
-    } finally {
-      setVerifyingOtp(false);
-    }
-  };
 
   const onSubmit = async (values: RegisterSchema) => {
     setError(undefined);
-    
-    // เช็คการยืนยัน OTP สำหรับนักเรียน (ถ้ายังไม่ได้ยืนยัน)
-    if (values.role === "student" && !otpVerified) {
-      setError("กรุณายืนยัน OTP ก่อนลงทะเบียน");
-      return;
-    }
-    
-    // สำหรับนักเรียนที่ยืนยัน OTP แล้ว จะได้เข้าสู่ระบบไปแล้วตอนยืนยัน OTP
-    // ส่วนนี้จะใช้สำหรับครูผู้สอนเท่านั้น
-    if (values.role === "instructor") {
+    if (values.role === "student") {
       try {
-        const session = await api.register({
-          ...values,
-          otpVerified: true,
-        });
-        setSession(session);
-        router.push("/dashboard");
+        await api.sendOTP(values.email);
+        savePendingRegistration(values);
+        router.push(`/verify-otp?email=${encodeURIComponent(values.email)}`);
       } catch (err) {
         console.error(err);
-        const errorMessage = err instanceof Error ? err.message : "ไม่สามารถลงทะเบียนได้";
+        const errorMessage = err instanceof Error ? err.message : "ไม่สามารถส่งรหัส OTP ได้";
         setError(errorMessage);
       }
+      return;
+    }
+
+    try {
+      const session = await api.register({
+        ...values,
+        otpVerified: true,
+      });
+      clearPendingRegistration();
+      setSession(session);
+      router.push("/dashboard");
+    } catch (err) {
+      console.error(err);
+      const errorMessage = err instanceof Error ? err.message : "ไม่สามารถลงทะเบียนได้";
+      setError(errorMessage);
     }
   };
 
@@ -236,53 +188,11 @@ export function RegisterForm() {
       </div>
       <div>
         <label className="mb-1 block text-sm font-medium">อีเมล</label>
-        <div className="flex gap-2">
-          <Input type="email" autoComplete="email" {...form.register("email")} />
-          {watchedRole === "student" && !otpVerified && (
-            <Button
-              type="button"
-              onClick={sendOTP}
-              loading={sendingOtp}
-              disabled={!watchedEmail || otpSent}
-              variant="secondary"
-              size="sm"
-            >
-              {otpSent ? "ส่งแล้ว" : "ส่ง OTP"}
-            </Button>
-          )}
-        </div>
+        <Input type="email" autoComplete="email" {...form.register("email")} />
         {form.formState.errors.email && (
           <p className="mt-1 text-xs text-rose-500">
             {form.formState.errors.email.message}
           </p>
-        )}
-        {watchedRole === "student" && otpSent && !otpVerified && (
-          <div className="mt-2 space-y-2">
-            <div className="flex gap-2">
-              <Input
-                type="text"
-                placeholder="กรอกรหัส OTP 6 หลัก"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                maxLength={6}
-                className="flex-1"
-              />
-              <Button
-                type="button"
-                onClick={verifyOTP}
-                loading={verifyingOtp}
-                size="sm"
-              >
-                ยืนยัน
-              </Button>
-            </div>
-            {otpError && (
-              <p className="text-xs text-rose-500">{otpError}</p>
-            )}
-          </div>
-        )}
-        {watchedRole === "student" && otpVerified && (
-          <p className="mt-1 text-xs text-green-600">✓ ยืนยันอีเมลสำเร็จ</p>
         )}
       </div>
       <div>
@@ -346,28 +256,15 @@ export function RegisterForm() {
           )}
         </div>
       )}
-      {/* แสดงปุ่มลงทะเบียนเฉพาะครูผู้สอน หรือนักเรียนที่ยังไม่ได้ยืนยัน OTP */}
-      {(watchedRole === "instructor" || (watchedRole === "student" && !otpVerified)) && (
-        <div className="md:col-span-2">
-          <Button
-            type="submit"
-            loading={form.formState.isSubmitting}
-            className="w-full"
-            disabled={watchedRole === "student" && !otpVerified}
-          >
-            ลงทะเบียน
-          </Button>
-        </div>
-      )}
-      
-      {/* แสดงข้อความสำหรับนักเรียนที่ยืนยัน OTP สำเร็จแล้ว */}
-      {watchedRole === "student" && otpVerified && (
-        <div className="md:col-span-2 text-center">
-          <p className="text-green-600 font-medium">
-            ✓ ลงทะเบียนสำเร็จแล้ว กำลังเปลี่ยนหน้า...
-          </p>
-        </div>
-      )}
+      <div className="md:col-span-2">
+        <Button
+          type="submit"
+          loading={form.formState.isSubmitting}
+          className="w-full"
+        >
+          ลงทะเบียน
+        </Button>
+      </div>
     </form>
   );
 }
