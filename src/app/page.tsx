@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoginForm, RegisterForm } from "@/components/forms/auth-forms";
 import { Button } from "@/components/ui/button";

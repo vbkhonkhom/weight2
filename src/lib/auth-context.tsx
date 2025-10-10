@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { useSession } from '@/providers/session-provider';
 import { api } from '@/lib/api';
 import type { User } from '@/lib/types';

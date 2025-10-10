@@ -1,12 +1,12 @@
 // สคริปต์สำหรับสร้าง API Key และ Password Pepper
-const crypto = require('crypto');
+import { randomBytes } from "crypto";
 
 console.log('🔑 สร้าง Keys สำหรับ WTH Fitness App');
 console.log('====================================');
 console.log('');
 
-const apiKey = crypto.randomBytes(32).toString('hex');
-const passwordPepper = crypto.randomBytes(32).toString('hex');
+const apiKey = randomBytes(32).toString("hex");
+const passwordPepper = randomBytes(32).toString("hex");
 
 console.log('📋 ใช้ค่าเหล่านี้ใน Google Apps Script Properties:');
 console.log('');

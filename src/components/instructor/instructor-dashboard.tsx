@@ -1,179 +1,121 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Users, BookOpen, Settings, Plus, Ruler, Upload } from 'lucide-react';
-import { ClassCard } from './class-card';
-import { CreateClassDialog } from './create-class-dialog';
-import { ClassDetailView } from './class-detail-view';
-import { StandardsManagement } from './standards-management';
-import { ImportStudentsDialog } from './import-students-dialog';
-import { useSession } from '@/providers/session-provider';
-import { api } from '@/lib/api';
+import React, { useCallback, useEffect, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Users, BookOpen, Settings, Plus, Ruler } from "lucide-react";
+import { ClassCard } from "./class-card";
+import { CreateClassDialog } from "./create-class-dialog";
+import { ClassDetailView } from "./class-detail-view";
+import { StandardsManagement } from "./standards-management";
+import { ImportStudentsDialog } from "./import-students-dialog";
+import { useSession } from "@/providers/session-provider";
+import { api } from "@/lib/api";
+import type { ClassSummary, InstructorDashboardPayload } from "@/lib/types";
+
+interface ImportDialogState {
+  id: string;
+  className: string;
+  classCode: string;
+}
 
 export function InstructorDashboard() {
   const { session, isRestoring } = useSession();
-  const [dashboardData, setDashboardData] = useState<any>(null);
+  const [dashboardData, setDashboardData] = useState<InstructorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [selectedClass, setSelectedClass] = useState<{ id: string; name: string } | null>(null);
   const [showStandards, setShowStandards] = useState(false);
-  const [showImportStudents, setShowImportStudents] = useState<{ id: string; className: string; classCode: string } | null>(null);
+  const [showImportStudents, setShowImportStudents] = useState<ImportDialogState | null>(null);
 
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
+    if (!session?.token) {
+      setDashboardData(null);
+      setError("กรุณาเข้าสู่ระบบเพื่อดูแดชบอร์ดของครู");
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
-      
-      // Debug logging
-      console.log('loadDashboard called with:', {
-        useMocks: process.env.NEXT_PUBLIC_USE_MOCKS,
-        hasSession: !!session,
-        hasToken: !!(session?.token),
-        sessionData: session ? { user: session.user, hasToken: !!session.token } : null
-      });
-      
-      // Check if we should use mock data
-      const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
-      
-      if (useMockData) {
-        // Use mock data for development/testing
-        console.log('Using mock data (NEXT_PUBLIC_USE_MOCKS=true)');
-        const mockData = {
-          classes: [
-            {
-              id: 'class-1',
-              className: 'PE101 - ออกกำลังกายเบื้องต้น (Mock)',
-              classCode: 'PE101',
-              studentCount: 25,
-              latestAverages: { bmi: 22.5 }
-            },
-            {
-              id: 'class-2', 
-              className: 'PE201 - ฟิตเนสและสุขภาพ (Mock)',
-              classCode: 'PE201',
-              studentCount: 30,
-              latestAverages: { bmi: 23.1 }
-            }
-          ]
-        };
-        setDashboardData(mockData);
-      } else if (session?.token) {
-        console.log('Loading real dashboard data with token:', session.token.substring(0, 10) + '...');
-        const data = await api.getInstructorDashboard(session.token);
-        setDashboardData(data);
-      } else {
-        console.warn('No session token available, using fallback mock data');
-        // Use fallback mock data when no session
-        const mockData = {
-          classes: [
-            {
-              id: 'class-1',
-              className: 'PE101 - ออกกำลังกายเบื้องต้น (No Session)',
-              classCode: 'PE101',
-              studentCount: 25,
-              latestAverages: { bmi: 22.5 }
-            }
-          ]
-        };
-        setDashboardData(mockData);
-      }
-    } catch (error: any) {
-      console.error('Error loading dashboard:', error);
-      
-      // Fallback to mock data on error
-      const mockData = {
-        classes: [
-          {
-            id: 'class-1',
-            className: 'PE101 - ออกกำลังกายเบื้องต้น (Fallback)',
-            classCode: 'PE101',
-            studentCount: 25,
-            latestAverages: { bmi: 22.5 }
-          }
-        ]
-      };
-      setDashboardData(mockData);
-      
-      if (error.message?.includes('Missing token')) {
-        console.warn('Session expired or missing, using fallback data');
-      } else {
-        console.warn('Using mock data due to API error:', error.message);
-      }
+      setError(null);
+      const data = await api.getInstructorDashboard(session.token);
+      setDashboardData(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "ไม่สามารถโหลดแดชบอร์ดได้";
+      setError(message);
+      setDashboardData(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, [session?.token]);
+
+  useEffect(() => {
+    if (!isRestoring) {
+      void loadDashboard();
+    }
+  }, [isRestoring, loadDashboard]);
 
   const handleCreateClass = async (className: string) => {
+    if (!session?.token) {
+      alert("กรุณาเข้าสู่ระบบก่อนสร้างชั้นเรียน");
+      return;
+    }
+
     try {
-      const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
-      
-      if (useMockData) {
-        // Mock success for development
-        console.log('Mock: Creating class:', className);
-        alert('สร้างชั้นเรียนสำเร็จ (Mock)');
-        setShowCreateClass(false);
-        loadDashboard();
-      } else if (session?.token) {
-        await api.createClass(session.token, className);
-        alert('สร้างชั้นเรียนสำเร็จ');
-        setShowCreateClass(false);
-        loadDashboard();
-      } else {
-        alert('กรุณาเข้าสู่ระบบก่อนใช้งาน');
-      }
-    } catch (error: any) {
-      console.error('Error creating class:', error);
-      alert(error.message || 'เกิดข้อผิดพลาดในการสร้างชั้นเรียน');
+      await api.createClass(session.token, className);
+      setShowCreateClass(false);
+      await loadDashboard();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "ไม่สามารถสร้างชั้นเรียนได้";
+      alert(message);
     }
   };
 
   const handleViewDetails = (classId: string) => {
-    const classData = dashboardData?.classes?.find((c: any) => c.id === classId);
-    if (classData) {
-      setSelectedClass({ id: classId, name: classData.className });
+    const classInfo = dashboardData?.classes.find((klass) => klass.id === classId);
+    if (classInfo) {
+      setSelectedClass({ id: classId, name: classInfo.className });
     }
   };
 
-  const handleExportData = (classId: string) => {
-    alert(`ส่งออกข้อมูลชั้นเรียน: ${classId}`);
-    // TODO: Export class data
-  };
-
   const handleImportStudents = (classId: string) => {
-    const classData = dashboardData?.classes?.find((c: any) => c.id === classId);
-    if (classData) {
+    const classInfo = dashboardData?.classes.find((klass) => klass.id === classId);
+    if (classInfo) {
       setShowImportStudents({
         id: classId,
-        className: classData.className,
-        classCode: classData.classCode
+        className: classInfo.className,
+        classCode: classInfo.classCode,
       });
     }
   };
 
-  useEffect(() => {
-    // Wait for session to be restored before loading dashboard
-    if (!isRestoring) {
-      loadDashboard();
-    }
-  }, [isRestoring]);
+  const closeImportDialog = () => setShowImportStudents(null);
 
   if (isRestoring || loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
+      <div className="flex min-h-[400px] items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-blue-600" />
           <p className="text-gray-600">
-            {isRestoring ? 'กำลังตรวจสอบสิทธิ์...' : 'กำลังโหลดข้อมูล...'}
+            {isRestoring ? "กำลังตรวจสอบสิทธิ์..." : "กำลังโหลดข้อมูล..."}
           </p>
         </div>
       </div>
     );
   }
 
-  // Show class detail view if a class is selected
+  if (!session?.token) {
+    return (
+      <div className="space-y-4 rounded-xl border border-border bg-surface p-8 text-center">
+        <h2 className="text-xl font-semibold text-primary">กรุณาเข้าสู่ระบบ</h2>
+        <p className="text-sm text-muted">แดชบอร์ดสำหรับครูผู้สอนสามารถเข้าถึงได้หลังจากเข้าสู่ระบบเท่านั้น</p>
+      </div>
+    );
+  }
+
   if (selectedClass) {
     return (
       <ClassDetailView
@@ -185,120 +127,65 @@ export function InstructorDashboard() {
     );
   }
 
-  // Show standards management if selected
   if (showStandards) {
-    return (
-      <StandardsManagement
-        onBack={() => setShowStandards(false)}
-      />
-    );
+    return <StandardsManagement onBack={() => setShowStandards(false)} />;
   }
+
+  const classes: ClassSummary[] = dashboardData?.classes ?? [];
 
   return (
     <div className="space-y-6 p-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Dashboard อาจารย์</h1>
-          <p className="text-gray-600">สวัสดี {session?.user?.fullName}</p>
+          <h1 className="text-3xl font-bold text-gray-900">แดชบอร์ดครูผู้สอน</h1>
+          <p className="text-sm text-muted">
+            จัดการชั้นเรียน ตรวจสอบสถิติ และอัปเดตเกณฑ์มาตรฐานการทดสอบ
+          </p>
         </div>
         <div className="flex gap-2">
           <Button onClick={() => setShowCreateClass(true)}>
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className="mr-2 h-4 w-4" />
             สร้างชั้นเรียน
+          </Button>
+          <Button variant="secondary" onClick={() => setShowStandards(true)}>
+            <Ruler className="mr-2 h-4 w-4" />
+            จัดการเกณฑ์มาตรฐาน
           </Button>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center">
-              <div className="p-2 bg-blue-100 rounded-lg">
-                <BookOpen className="h-6 w-6 text-blue-600" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-600">ชั้นเรียนทั้งหมด</p>
-                <p className="text-3xl font-bold text-gray-900">
-                  {dashboardData?.classes?.length || 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+      )}
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center">
-              <div className="p-2 bg-green-100 rounded-lg">
-                <Users className="h-6 w-6 text-green-600" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-600">นักเรียนทั้งหมด</p>
-                <p className="text-3xl font-bold text-gray-900">
-                  {dashboardData?.classes?.reduce((sum: number, c: any) => sum + c.studentCount, 0) || 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center">
-              <div className="p-2 bg-purple-100 rounded-lg">
-                <Settings className="h-6 w-6 text-purple-600" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-600">คลาสที่ใช้งาน</p>
-                <p className="text-3xl font-bold text-gray-900">
-                  {dashboardData?.classes?.filter((c: any) => c.studentCount > 0).length || 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Main Content */}
-      <Tabs defaultValue="classes" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="classes" className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4" />
-            <span>ชั้นเรียน</span>
+      <Tabs defaultValue="classes" className="w-full">
+        <TabsList>
+          <TabsTrigger value="classes">
+            <Users className="mr-2 h-4 w-4" /> ชั้นเรียนของฉัน
           </TabsTrigger>
-          <TabsTrigger value="standards" className="flex items-center gap-2">
-            <Ruler className="h-4 w-4" />
-            <span>จัดการเกณฑ์</span>
+          <TabsTrigger value="resources">
+            <BookOpen className="mr-2 h-4 w-4" /> คู่มือการใช้งาน
+          </TabsTrigger>
+          <TabsTrigger value="settings">
+            <Settings className="mr-2 h-4 w-4" /> เครื่องมือเพิ่มเติม
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="classes" className="space-y-6">
-          {dashboardData?.classes?.length === 0 ? (
+        <TabsContent value="classes" className="space-y-4">
+          {classes.length === 0 ? (
             <Card>
-              <CardContent className="p-8 text-center">
-                <BookOpen className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                  ยังไม่มีชั้นเรียน
-                </h3>
-                <p className="text-gray-600 mb-4">
-                  เริ่มต้นโดยการสร้างชั้นเรียนแรกของคุณ
-                </p>
-                <Button onClick={() => setShowCreateClass(true)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  สร้างชั้นเรียน
-                </Button>
+              <CardContent className="py-10 text-center text-muted">
+                ยังไม่มีชั้นเรียน เริ่มต้นด้วยการสร้างชั้นเรียนใหม่
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {dashboardData?.classes?.map((classData: any) => (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {classes.map((classData) => (
                 <ClassCard
                   key={classData.id}
                   classData={classData}
                   onViewDetails={handleViewDetails}
-                  onExportData={handleExportData}
+                  onExportData={(classId) => alert(`ฟีเจอร์ส่งออกข้อมูลสำหรับ ${classId} อยู่ระหว่างพัฒนา`)}
                   onImportStudents={handleImportStudents}
                 />
               ))}
@@ -306,42 +193,55 @@ export function InstructorDashboard() {
           )}
         </TabsContent>
 
-        <TabsContent value="standards" className="space-y-6">
+        <TabsContent value="resources">
           <Card>
-            <CardContent className="p-8 text-center">
-              <Ruler className="h-16 w-16 mx-auto mb-4 text-blue-600" />
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                จัดการเกณฑ์สมรรถภาพ
-              </h3>
-              <p className="text-gray-600 mb-6">
-                กำหนดและแก้ไขเกณฑ์การประเมินสมรรถภาพทางกายสำหรับนักเรียน<br/>
-                รองรับการตั้งค่าตามอายุ เพศ และประเภทการทดสอบต่างๆ
-              </p>
-              <Button onClick={() => setShowStandards(true)}>
-                <Settings className="h-5 w-5 mr-2" />
-                เข้าสู่หน้าจัดการเกณฑ์
+            <CardHeader>
+              <CardTitle>แหล่งข้อมูลสำหรับครูผู้สอน</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm text-muted">
+              <p>• ดาวน์โหลดแม่แบบ Google Sheet สำหรับนำเข้ารายชื่อ</p>
+              <p>• คู่มือการประเมินสมรรถภาพทางกายของกรมพลศึกษา</p>
+              <p>• วิธีการใช้งานระบบ WTH Fitness App สำหรับครู</p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="settings">
+          <Card>
+            <CardHeader>
+              <CardTitle>เครื่องมือ</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm text-muted">
+              <p>• สร้างไฟล์นำเข้ารายชื่อนักเรียนอัตโนมัติ</p>
+              <p>• ติดตามการส่งผลทดสอบของนักเรียนรายบุคคล</p>
+              <Button
+                variant="secondary"
+                onClick={() => setShowStandards(true)}
+                className="inline-flex items-center"
+              >
+                <Ruler className="mr-2 h-4 w-4" />
+                จัดการเกณฑ์มาตรฐาน
               </Button>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
 
-      {/* Create Class Dialog */}
       {showCreateClass && (
         <CreateClassDialog
+          open={showCreateClass}
           onClose={() => setShowCreateClass(false)}
-          onSubmit={handleCreateClass}
+          onCreate={handleCreateClass}
         />
       )}
 
-      {/* Import Students Dialog */}
-      {showImportStudents && (
+      {showImportStudents && session?.token && (
         <ImportStudentsDialog
           classData={showImportStudents}
-          onClose={() => setShowImportStudents(null)}
-          onImportComplete={() => {
-            loadDashboard();
-            setShowImportStudents(null);
+          onClose={closeImportDialog}
+          onImportComplete={async () => {
+            closeImportDialog();
+            await loadDashboard();
           }}
         />
       )}

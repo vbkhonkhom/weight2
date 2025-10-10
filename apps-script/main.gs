@@ -14,6 +14,7 @@ const SHEET_NAMES = {
   CLASSES: "Classes",
   TEST_RESULTS: "TestResults",
   STANDARDS: "Standards",
+  BODY_MEASUREMENTS: "BodyMeasurements",
 };
 
 const HEADERS = {
@@ -51,6 +52,38 @@ const HEADERS = {
     "max_value",
     "comparison",
   ],
+  BodyMeasurements: [
+    "id",
+    "user_id",
+    "phase",
+    "recorded_at",
+    "muscular_strength",
+    "muscular_endurance",
+    "flexibility",
+    "bmi",
+    "cardio_respiratory_endurance",
+    "weight",
+    "height",
+    "pulse",
+    "neck",
+    "shoulder_left",
+    "shoulder_right",
+    "upper_arm_left",
+    "upper_arm_right",
+    "wrist_left",
+    "wrist_right",
+    "chest",
+    "abdomen",
+    "waist",
+    "hip",
+    "thigh_left",
+    "thigh_right",
+    "calf_left",
+    "calf_right",
+    "ankle_left",
+    "ankle_right",
+    "notes",
+  ],
 };
 
 // Helper: map sheet-name -> headers (for safe lookup)
@@ -59,7 +92,38 @@ const HEADERS_BY_SHEET = {
   [SHEET_NAMES.CLASSES]: HEADERS.Classes,
   [SHEET_NAMES.TEST_RESULTS]: HEADERS.TestResults,
   [SHEET_NAMES.STANDARDS]: HEADERS.Standards,
+  [SHEET_NAMES.BODY_MEASUREMENTS]: HEADERS.BodyMeasurements,
 };
+
+const BODY_MEASUREMENT_FIELDS = [
+  { sheetKey: "muscular_strength", responseKey: "muscularStrength", label: "Muscular Strength" },
+  { sheetKey: "muscular_endurance", responseKey: "muscularEndurance", label: "Muscular Endurance" },
+  { sheetKey: "flexibility", responseKey: "flexibility", label: "Flexibility" },
+  { sheetKey: "bmi", responseKey: "bmi", label: "BMI" },
+  { sheetKey: "cardio_respiratory_endurance", responseKey: "cardioRespiratoryEndurance", label: "Cardio-Respiratory Endurance" },
+  { sheetKey: "weight", responseKey: "weight", label: "น้ำหนัก" },
+  { sheetKey: "height", responseKey: "height", label: "ส่วนสูง" },
+  { sheetKey: "pulse", responseKey: "pulse", label: "ชีพจร" },
+  { sheetKey: "neck", responseKey: "neck", label: "รอบคอ" },
+  { sheetKey: "shoulder_left", responseKey: "shoulderLeft", label: "หัวไหล่ (ซ้าย)" },
+  { sheetKey: "shoulder_right", responseKey: "shoulderRight", label: "หัวไหล่ (ขวา)" },
+  { sheetKey: "upper_arm_left", responseKey: "upperArmLeft", label: "แขนท่อนบน (ซ้าย)" },
+  { sheetKey: "upper_arm_right", responseKey: "upperArmRight", label: "แขนท่อนบน (ขวา)" },
+  { sheetKey: "wrist_left", responseKey: "wristLeft", label: "ข้อมือ (ซ้าย)" },
+  { sheetKey: "wrist_right", responseKey: "wristRight", label: "ข้อมือ (ขวา)" },
+  { sheetKey: "chest", responseKey: "chest", label: "รอบอก" },
+  { sheetKey: "abdomen", responseKey: "abdomen", label: "หน้าท้อง" },
+  { sheetKey: "waist", responseKey: "waist", label: "รอบเอว" },
+  { sheetKey: "hip", responseKey: "hip", label: "รอบสะโพก" },
+  { sheetKey: "thigh_left", responseKey: "thighLeft", label: "ต้นขา (ซ้าย)" },
+  { sheetKey: "thigh_right", responseKey: "thighRight", label: "ต้นขา (ขวา)" },
+  { sheetKey: "calf_left", responseKey: "calfLeft", label: "น่อง (ซ้าย)" },
+  { sheetKey: "calf_right", responseKey: "calfRight", label: "น่อง (ขวา)" },
+  { sheetKey: "ankle_left", responseKey: "ankleLeft", label: "ข้อเท้า (ซ้าย)" },
+  { sheetKey: "ankle_right", responseKey: "ankleRight", label: "ข้อเท้า (ขวา)" },
+  { sheetKey: "notes", responseKey: "notes", label: "หมายเหตุ" },
+];
+
 
 /** CORS */
 function doOptions(e) {
@@ -192,6 +256,18 @@ function handleRequest(method, e) {
           requireAuth(token, "student", (user) => getStudentDashboard(user)),
         );
 
+      case "recordBodyMeasurements":
+        return respond(
+          requireAuth(token, null, (user) =>
+            recordBodyMeasurements(user, payload),
+          ),
+        );
+
+      case "getBodyMeasurements":
+        return respond(
+          requireAuth(token, null, (user) => getBodyMeasurements(user)),
+        );
+
       case "instructorDashboard":
         return respond(
           requireAuth(token, "instructor", (user) =>
@@ -291,8 +367,10 @@ function getSpreadsheet() {
 
 function getSheet(name) {
   const ss = getSpreadsheet();
-  const sheet = ss.getSheetByName(name);
-  if (!sheet) throw new Error(`Sheet "${name}" not found`);
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  }
   return sheet;
 }
 
@@ -825,6 +903,118 @@ function recordTest(user, input) {
   return { result: result, results: allResults };
 }
 
+function recordBodyMeasurements(user, input) {
+  const phaseRaw = input?.phase;
+  const phase = String(phaseRaw || "").toLowerCase();
+  if (!phase || ["before", "after"].indexOf(phase) === -1) {
+    throw new Error("ระบุช่วงเวลาวัดเป็น before หรือ after เท่านั้น");
+  }
+
+  const measurements = input?.measurements || {};
+  if (typeof measurements !== "object") {
+    throw new Error("รูปแบบข้อมูลการวัดไม่ถูกต้อง");
+  }
+
+  const sheet = getSheet(SHEET_NAMES.BODY_MEASUREMENTS);
+  const headers = HEADERS.BodyMeasurements;
+  ensureSheetHasHeaders(sheet, headers);
+  const rows = sheet.getDataRange().getValues();
+  let targetRowIndex = -1;
+  let existingId = "";
+
+  if (rows.length > 1) {
+    const userIndex = headers.indexOf("user_id");
+    const phaseIndex = headers.indexOf("phase");
+    const idIndex = headers.indexOf("id");
+    for (let i = 1; i < rows.length; i++) {
+      if (rows[i][userIndex] === user.id && rows[i][phaseIndex] === phase) {
+        targetRowIndex = i + 1; // Sheet index starts at 1
+        existingId = rows[i][idIndex];
+        break;
+      }
+    }
+  }
+
+  const now = new Date().toISOString();
+  const record = {
+    id: existingId || generateId(),
+    user_id: user.id,
+    phase,
+    recorded_at: now,
+  };
+
+  BODY_MEASUREMENT_FIELDS.forEach((field) => {
+    if (field.sheetKey === "notes") {
+      const rawNotes = measurements[field.responseKey];
+      record[field.sheetKey] = rawNotes ? String(rawNotes).slice(0, 500) : "";
+    } else {
+      record[field.sheetKey] = normalizeBodyMeasurementNumber(
+        measurements[field.responseKey],
+        field.label,
+      );
+    }
+  });
+
+  const rowValues = headers.map((header) =>
+    record[header] !== undefined && record[header] !== null ? record[header] : "",
+  );
+
+  if (targetRowIndex > -1) {
+    sheet.getRange(targetRowIndex, 1, 1, headers.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  return getBodyMeasurements(user);
+}
+
+function getBodyMeasurements(user) {
+  const records = listBodyMeasurementsForUser(user.id);
+  const response = { before: null, after: null };
+
+  records.forEach((record) => {
+    if (record.phase === "before") {
+      response.before = mapBodyMeasurementRecordToResponse(record);
+    } else if (record.phase === "after") {
+      response.after = mapBodyMeasurementRecordToResponse(record);
+    }
+  });
+
+  return response;
+}
+
+function mapBodyMeasurementRecordToResponse(record) {
+  const payload = {
+    phase: record.phase,
+    recordedAt: record.recorded_at || null,
+  };
+
+  BODY_MEASUREMENT_FIELDS.forEach((field) => {
+    if (field.sheetKey === "notes") {
+      payload[field.responseKey] = record[field.sheetKey] || "";
+    } else {
+      const raw = record[field.sheetKey];
+      payload[field.responseKey] =
+        raw === "" || raw === null || raw === undefined ? null : Number(raw);
+    }
+  });
+
+  return payload;
+}
+
+function normalizeBodyMeasurementNumber(value, label) {
+  if (value === undefined || value === null || value === "") {
+    return "";
+  }
+
+  const numeric = Number(value);
+  if (Number.isNaN(numeric) || !Number.isFinite(numeric)) {
+    throw new Error(`กรุณากรอกค่า ${label} เป็นตัวเลขที่ถูกต้อง`);
+  }
+
+  return roundNumber(numeric, 2);
+}
+
 function getStudentDashboard(user) {
   const results = listTestResultsForUser(user.id);
   const grouped = results.reduce((acc, current) => {
@@ -1172,6 +1362,19 @@ function listTestResultsForUser(userId) {
         new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime(),
     );
 }
+function listAllBodyMeasurements() {
+  try {
+    const sheet = getSheet(SHEET_NAMES.BODY_MEASUREMENTS);
+    ensureSheetHasHeaders(sheet, HEADERS.BodyMeasurements);
+    return readRows(sheet, HEADERS.BodyMeasurements);
+  } catch (error) {
+    Logger.log(`BodyMeasurements sheet unavailable: ${error.message}`);
+    return [];
+  }
+}
+function listBodyMeasurementsForUser(userId) {
+  return listAllBodyMeasurements().filter((row) => row.user_id === userId);
+}
 function findUserById(userId) {
   return listUsers().find((row) => row.id === userId);
 }
@@ -1182,6 +1385,7 @@ function findClassByCode(classCode) {
 
 function appendRow(sheetName, headers, rowObject) {
   const sheet = getSheet(sheetName);
+  ensureSheetHasHeaders(sheet, headers);
   const row = headers.map((h) => (rowObject[h] !== undefined ? rowObject[h] : ""));
   sheet.appendRow(row);
 }
@@ -1198,6 +1402,26 @@ function readRows(sheet, headers) {
     });
     return record;
   });
+}
+
+function ensureSheetHasHeaders(sheet, headers) {
+  if (!sheet) return;
+  const lastRow = sheet.getLastRow();
+  if (lastRow === 0) {
+    sheet.appendRow(headers);
+    return;
+  }
+  const firstRow = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+  const isHeader = headers.every((header, index) => firstRow[index] === header);
+  const hasData = firstRow.some((cell) => String(cell || "").trim() !== "");
+  if (!isHeader) {
+    if (!hasData) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    } else {
+      sheet.insertRowBefore(1);
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    }
+  }
 }
 
 function roundNumber(value, precision) {

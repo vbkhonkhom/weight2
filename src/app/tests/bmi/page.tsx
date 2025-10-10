@@ -6,6 +6,8 @@ import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Alert } from "@/components/ui/alert";
+import { api } from "@/lib/api";
 import { useSession } from "@/providers/session-provider";
 
 interface TestFormData {
@@ -18,6 +20,8 @@ interface TestFormData {
 export default function BMITestPage() {
   const router = useRouter();
   const { session } = useSession();
+  const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
+  const token = session?.token ?? (useMockData ? "mock-token" : undefined);
   const [formData, setFormData] = useState<TestFormData>({
     weight: 0,
     height: 0,
@@ -26,10 +30,12 @@ export default function BMITestPage() {
   });
   const [result, setResult] = useState<{ bmi: number; category: string; color: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string>();
+  const [successMessage, setSuccessMessage] = useState<string>();
 
   const calculateBMI = () => {
     if (formData.weight <= 0 || formData.height <= 0) {
-      alert("กรุณากรอกน้ำหนักและส่วนสูงให้ถูกต้อง");
+      setErrorMessage("กรุณากรอกน้ำหนักและส่วนสูงให้ถูกต้อง");
       return;
     }
 
@@ -56,6 +62,7 @@ export default function BMITestPage() {
       color = "text-red-600";
     }
 
+    setErrorMessage(undefined);
     setResult({ bmi: Number(bmi.toFixed(1)), category, color });
   };
 
@@ -65,16 +72,28 @@ export default function BMITestPage() {
       return;
     }
 
+    if (!token) {
+      setErrorMessage("กรุณาเข้าสู่ระบบก่อนบันทึกผลการทดสอบ");
+      return;
+    }
+
     setIsSubmitting(true);
-    
+    setErrorMessage(undefined);
+    setSuccessMessage(undefined);
+
     try {
-      // Here you would typically call an API to save the test result
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
-      
-      alert("บันทึกผลการทดสอบเรียบร้อยแล้ว!");
+      await api.recordTest(token, {
+        testType: "bmi",
+        value: Number(result.bmi.toFixed(2)),
+        weightKg: formData.weight,
+        heightM: formData.height / 100,
+        notes: `อายุ ${formData.age} ปี | เพศ ${formData.gender === "male" ? "ชาย" : "หญิง"}`,
+      });
+      setSuccessMessage("บันทึกผลการทดสอบเรียบร้อยแล้ว");
       router.push("/dashboard");
     } catch (error) {
-      alert("เกิดข้อผิดพลาดในการบันทึกข้อมูล");
+      console.error(error);
+      setErrorMessage("เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาลองใหม่อีกครั้ง");
     } finally {
       setIsSubmitting(false);
     }
@@ -125,6 +144,8 @@ export default function BMITestPage() {
       }
     >
       <div className="max-w-2xl mx-auto space-y-6">
+        {errorMessage && <Alert variant="error" message={errorMessage} />}
+        {successMessage && <Alert variant="info" message={successMessage} />}
         {/* Input Form */}
         <Card className="p-6">
           <h2 className="text-xl font-semibold mb-4">กรอกข้อมูลส่วนตัว</h2>
@@ -247,12 +268,13 @@ export default function BMITestPage() {
               </ul>
             </div>
 
-            <Button 
+            <Button
               onClick={handleSubmit}
               className="w-full"
               disabled={isSubmitting}
+              loading={isSubmitting}
             >
-              {isSubmitting ? "กำลังบันทึก..." : "บันทึกผลการทดสอบ"}
+              บันทึกผลการทดสอบและกลับสู่หน้าหลัก
             </Button>
           </Card>
         )}
