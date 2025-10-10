@@ -6,16 +6,15 @@ import { cn } from "@/lib/utils";
 export function Card({
   className,
   children,
-}: {
-  className?: string;
-  children: React.ReactNode;
-}) {
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-3xl border border-border bg-surface-strong p-6 shadow-sm",
+        "rounded-lg border border-gray-200 bg-white shadow-sm",
         className,
       )}
+      {...props}
     >
       {children}
     </div>
@@ -23,23 +22,76 @@ export function Card({
 }
 
 export function CardHeader({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
-}) {
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h3 className="text-lg font-semibold text-primary">{title}</h3>
-        {description && (
-          <p className="mt-1 text-sm text-muted">{description}</p>
-        )}
-      </div>
-      {action}
+    <div
+      className={cn("p-6 pb-0", className)}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function CardTitle({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLHeadingElement>) {
+  return (
+    <h3
+      className={cn("text-lg font-semibold leading-none tracking-tight", className)}
+      {...props}
+    >
+      {children}
+    </h3>
+  );
+}
+
+export function CardDescription({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLParagraphElement>) {
+  return (
+    <p
+      className={cn("text-sm text-gray-500", className)}
+      {...props}
+    >
+      {children}
+    </p>
+  );
+}
+
+export function CardContent({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("p-6 pt-0", className)}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function CardFooter({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("flex items-center p-6 pt-0", className)}
+      {...props}
+    >
+      {children}
     </div>
   );
 }

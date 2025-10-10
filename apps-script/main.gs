@@ -65,8 +65,9 @@ const HEADERS_BY_SHEET = {
 function doOptions(e) {
   // Apps Script ไม่รองรับ setHeader กับ TextOutput
   // ให้ตอบ 200 เฉย ๆ พอ
-  return ContentService.createTextOutput("OK")
+  const out = ContentService.createTextOutput("OK")
     .setMimeType(ContentService.MimeType.TEXT);
+  return addCorsHeaders(out);
 }
 
 function doGet(e) {
@@ -74,12 +75,6 @@ function doGet(e) {
 }
 function doPost(e) {
   return handleRequest("POST", e);
-}
-function doOptions(e) {
-  const out = ContentService.createTextOutput("OK").setMimeType(
-    ContentService.MimeType.TEXT,
-  );
-  return addCorsHeaders(out);
 }
 
 // ===============================================================
@@ -813,7 +808,7 @@ function getClassStudents(user, classId) {
         testCount++;
         
         // อัปเดตวันที่ทดสอบล่าสุด
-        const testDate = new Date(latest.created_at);
+        const testDate = new Date(latest.recorded_at); // ← ใช้ recorded_at ให้ตรงกับ schema
         if (!lastTestDate || testDate > lastTestDate) {
           lastTestDate = testDate;
         }
@@ -886,7 +881,6 @@ function createStandard(user, standardData) {
     throw new Error("Only instructors can create standards");
   }
 
-  const sheet = getSheet(SHEET_NAMES.STANDARDS);
   const newStandard = {
     id: generateId(),
     test_type: standardData.testType,
@@ -899,7 +893,8 @@ function createStandard(user, standardData) {
     comparison: standardData.comparison || "range",
   };
 
-  appendRow(sheet, HEADERS.Standards, newStandard);
+  // fix: ส่ง sheetName แทน sheet object
+  appendRow(SHEET_NAMES.STANDARDS, HEADERS.Standards, newStandard);
   return { id: newStandard.id, success: true };
 }
 
@@ -1087,15 +1082,6 @@ function generateClassCode() {
     code += chars[Math.floor(Math.random() * chars.length)];
   }
   return code;
-}
-
-function calculateAge(isoDate) {
-  const birth = new Date(isoDate);
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const md = today.getMonth() - birth.getMonth();
-  if (md < 0 || (md === 0 && today.getDate() < birth.getDate())) age--;
-  return age;
 }
 
 function findStandardMatch(standards, testType, gender, age, value) {
@@ -1740,4 +1726,141 @@ const STANDARD_DATA = [
 
 function createBands(testType, gender, ageMin, ageMax, bands) {
   return { testType, gender, ageMin, ageMax, bands };
+}
+
+// ===============================================================
+// --- ✅ สร้างข้อมูลตัวอย่าง (Sample Data) ---
+// ===============================================================
+function populateWithSampleData() {
+  Logger.log("Starting to populate with sample data...");
+
+  try {
+    // --- 1. หา Instructor (Admin) ที่สร้างไว้แล้ว ---
+    const users = listUsers();
+    const instructor = users.find(u => u.email === "admin@wth.ac.th");
+    if (!instructor) {
+      Logger.log("Admin user not found. Please run createDefaultAdmin() first.");
+      return;
+    }
+    Logger.log(`Found instructor: ${instructor.full_name}`);
+
+    // --- 2. สร้างชั้นเรียนตัวอย่าง ---
+    const existingClasses = listClasses();
+    let sampleClass = existingClasses.find(c => c.instructor_id === instructor.id);
+
+    if (!sampleClass) {
+        const now = new Date().toISOString();
+        sampleClass = {
+          id: generateId(),
+          instructor_id: instructor.id,
+          class_name: "พลศึกษา ม.6/1 (ตัวอย่าง)",
+          class_code: generateClassCode(),
+          created_at: now,
+        };
+        appendRow(SHEET_NAMES.CLASSES, HEADERS.Classes, sampleClass);
+        Logger.log(`Created sample class: ${sampleClass.class_name} with code ${sampleClass.class_code}`);
+    } else {
+        Logger.log(`Sample class "${sampleClass.class_name}" already exists.`);
+    }
+
+
+    // --- 3. สร้างนักเรียนตัวอย่าง 5 คน ---
+    const sampleStudents = [
+      { fullName: "สมชาย ใจดี", gender: "ชาย", birthdate: "2007-05-10" },
+      { fullName: "สมหญิง เก่งมาก", gender: "หญิง", birthdate: "2007-08-22" },
+      { fullName: "มานะ บากบั่น", gender: "ชาย", birthdate: "2007-03-15" },
+      { fullName: "ปิติ ยินดี", gender: "ชาย", birthdate: "2008-01-30" },
+      { fullName: "ชูใจ ใฝ่เรียน", gender: "หญิง", birthdate: "2007-11-05" },
+    ];
+
+    const standards = listStandards();
+    let createdStudentCount = 0;
+
+    for (const studentData of sampleStudents) {
+      const studentEmail = `${studentData.fullName.split(' ')[0].toLowerCase()}@wth-student.com`;
+      // เช็คว่านักเรียนคนนี้ถูกสร้างไปแล้วหรือยัง
+      if (users.find(u => u.email === studentEmail)) {
+        Logger.log(`Student ${studentEmail} already exists. Skipping.`);
+        continue;
+      }
+      
+      const now = new Date().toISOString();
+      const student = {
+        id: generateId(),
+        role: "student",
+        full_name: studentData.fullName,
+        email: studentEmail,
+        password_hash: hashPassword("123456"), // รหัสผ่านเริ่มต้น
+        gender: studentData.gender,
+        birthdate: studentData.birthdate,
+        class_id: sampleClass.id,
+        created_at: now,
+        updated_at: now,
+      };
+      appendRow(SHEET_NAMES.USERS, HEADERS.Users, student);
+      Logger.log(`Created student: ${student.full_name}`);
+      createdStudentCount++;
+
+      // --- 4. สร้างผลการทดสอบตัวอย่างสำหรับนักเรียนแต่ละคน ---
+      const age = calculateAge(student.birthdate);
+      const gender = normalizeGender(student.gender);
+      
+      // BMI
+      const heightM = (gender === 'male' ? 1.75 : 1.62) + (Math.random() * 0.1 - 0.05);
+      const weightKg = (gender === 'male' ? 65 : 55) + (Math.random() * 10 - 5);
+      const bmi = roundNumber(weightKg / (heightM * heightM), 2);
+      const bmiEval = findStandardMatch(standards, 'bmi', gender, age, bmi)?.category || "ไม่มีเกณฑ์";
+      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
+          id: generateId(), user_id: student.id, test_type: 'bmi', recorded_at: now, 
+          value: weightKg, derived_value: bmi, evaluation: bmiEval, notes: `สูง ${heightM.toFixed(2)} ม.`
+      });
+
+      // Sit and Reach
+      const sitReachVal = 15 + Math.floor(Math.random() * 10);
+      const sitReachEval = findStandardMatch(standards, 'sit_and_reach', gender, age, sitReachVal)?.category || "ไม่มีเกณฑ์";
+      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
+          id: generateId(), user_id: student.id, test_type: 'sit_and_reach', recorded_at: now, 
+          value: sitReachVal, derived_value: sitReachVal, evaluation: sitReachEval, notes: ""
+      });
+
+      // Hand Grip
+      const handGripVal = (gender === 'male' ? 45 : 28) + (Math.random() * 10 - 5);
+      const handGripRatio = roundNumber(handGripVal / weightKg, 2);
+      const handGripEval = findStandardMatch(standards, 'hand_grip', gender, age, handGripRatio)?.category || "ไม่มีเกณฑ์";
+      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
+          id: generateId(), user_id: student.id, test_type: 'hand_grip', recorded_at: now,
+          value: handGripVal, derived_value: handGripRatio, evaluation: handGripEval, notes: `น้ำหนัก ${weightKg} กก.`
+      });
+    }
+     Logger.log(`Sample data population completed. Created ${createdStudentCount} new students and their test results.`);
+
+  } catch (error) {
+    Logger.log(`Error during sample data population: ${error.message}`);
+  }
+}
+
+// ===============================================================
+// --- ✅ ฟังก์ชันหลักสำหรับ Setup ระบบทั้งหมด (รันตัวนี้ตัวเดียว) ---
+// ===============================================================
+function runInitialSetup() {
+  Logger.log("--- Starting Initial Application Setup ---");
+  
+  // 1. สร้างหัวตารางในทุกชีต
+  Logger.log("Step 1: Initializing sheet headers...");
+  initializeSheetHeaders();
+  
+  // 2. สร้างผู้ใช้ Admin เริ่มต้น
+  Logger.log("Step 2: Creating default admin user...");
+  createDefaultAdmin();
+  
+  // 3. ใส่ข้อมูลเกณฑ์มาตรฐานทั้งหมด
+  Logger.log("Step 3: Initializing standards data...");
+  initializeStandards();
+
+  // 4. สร้างข้อมูลตัวอย่าง (ชั้นเรียน, นักเรียน, ผลทดสอบ)
+  Logger.log("Step 4: Populating with sample data...");
+  populateWithSampleData();
+  
+  Logger.log("--- Initial Application Setup Completed Successfully! ---");
+  SpreadsheetApp.getUi().alert("การติดตั้งระบบเสร็จสมบูรณ์!");
 }

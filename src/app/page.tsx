@@ -18,11 +18,11 @@ export default function Home() {
   const { session, isRestoring } = useSession();
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
 
-  useEffect(() => {
-    if (!isRestoring && session?.user) {
-      router.replace("/dashboard");
-    }
-  }, [isRestoring, session, router]);
+  // Remove auto-redirect to allow users to see the landing page
+  // Users will be redirected only after successful login via the LoginForm
+  
+  // Optional: Add a "Go to Dashboard" button for existing logged-in users
+  const canAccessDashboard = session?.user && session?.token;
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-gradient-to-br from-surface to-surface-strong lg:grid-cols-[1.1fr_1fr]">
@@ -68,35 +68,72 @@ export default function Home() {
 
       <section className="flex items-center justify-center bg-surface-strong px-6 py-12 sm:px-10">
         <div className="w-full max-w-md rounded-3xl border border-border bg-white/80 p-8 shadow-2xl backdrop-blur">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              className={cn(
-                "rounded-full px-4 py-2 text-sm font-semibold transition",
-                activeTab === "login"
-                  ? "bg-accent text-white"
-                  : "text-muted hover:bg-accent/10",
-              )}
-              onClick={() => setActiveTab("login")}
-            >
-              เข้าสู่ระบบ
-            </button>
-            <button
-              type="button"
-              className={cn(
-                "rounded-full px-4 py-2 text-sm font-semibold transition",
-                activeTab === "register"
-                  ? "bg-accent text-white"
-                  : "text-muted hover:bg-accent/10",
-              )}
-              onClick={() => setActiveTab("register")}
-            >
-              ลงทะเบียน
-            </button>
-          </div>
-          <div className="mt-6">
-            {activeTab === "login" ? <LoginForm /> : <RegisterForm />}
-          </div>
+          {canAccessDashboard && !isRestoring ? (
+            /* Already logged in - show dashboard access */
+            <div className="text-center">
+              <div className="mb-4 rounded-full bg-green-100 p-3 mx-auto w-fit">
+                <div className="text-green-600 text-2xl">✓</div>
+              </div>
+              <h3 className="text-lg font-semibold text-primary mb-2">
+                ยินดีต้อนรับกลับ!
+              </h3>
+              <p className="text-sm text-muted mb-6">
+                คุณได้เข้าสู่ระบบแล้ว สามารถเข้าใช้งานแดชบอร์ดได้เลย
+              </p>
+              <div className="space-y-3">
+                <Button
+                  onClick={() => router.push("/dashboard")}
+                  className="w-full"
+                >
+                  เข้าสู่แดชบอร์ด
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    // Clear session data
+                    localStorage.removeItem('wthFitness.session');
+                    window.location.reload();
+                  }}
+                  className="w-full text-sm"
+                >
+                  ออกจากระบบ
+                </Button>
+              </div>
+            </div>
+          ) : (
+            /* Not logged in - show login/register forms */
+            <>
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-full px-4 py-2 text-sm font-semibold transition",
+                    activeTab === "login"
+                      ? "bg-accent text-white"
+                      : "text-muted hover:bg-accent/10",
+                  )}
+                  onClick={() => setActiveTab("login")}
+                >
+                  เข้าสู่ระบบ
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-full px-4 py-2 text-sm font-semibold transition",
+                    activeTab === "register"
+                      ? "bg-accent text-white"
+                      : "text-muted hover:bg-accent/10",
+                  )}
+                  onClick={() => setActiveTab("register")}
+                >
+                  ลงทะเบียน
+                </button>
+              </div>
+              <div className="mt-6">
+                {activeTab === "login" ? <LoginForm /> : <RegisterForm />}
+              </div>
+            </>
+          )}
           <div className="mt-8 rounded-2xl bg-surface px-4 py-3 text-xs text-muted">
             <p>
               ใช้งานครั้งแรก? ตรวจสอบคู่มือการตั้งค่า Google Apps Script และ

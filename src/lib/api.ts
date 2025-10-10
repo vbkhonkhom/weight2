@@ -8,50 +8,9 @@ import {
   type User,
 } from "./types";
 
-const BASE_URL = process.env.NEXT_PUBLIC_GAS_BASE_URL ?? "";
+const BASE_URL = (process.env.NEXT_PUBLIC_GAS_BASE_URL ?? "").trim();
 const API_KEY = process.env.NEXT_PUBLIC_GAS_API_KEY ?? "";
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
-
-// Mock API fallback function
-async function callMockApi<T>(args: FetchArgs): Promise<T> {
-  const { action, body } = args;
-  
-  console.log("🔧 Using mock API for:", action);
-  
-  // จำลองการทำงานของ API
-  await new Promise(resolve => setTimeout(resolve, 1000)); // จำลอง network delay
-  
-  switch (action) {
-    case 'register':
-      return {
-        success: true,
-        message: "สร้างบัญชีสำเร็จ (Mock Mode)",
-        data: {
-          id: Date.now().toString(),
-          username: body?.username,
-          fullName: body?.fullName,
-          role: 'student',
-          token: 'mock-token-' + Date.now()
-        }
-      } as T;
-      
-    case 'login':
-      return {
-        success: true,
-        message: "เข้าสู่ระบบสำเร็จ (Mock Mode)",
-        data: {
-          id: "1",
-          username: body?.username,
-          fullName: "ผู้ใช้ทดสอบ",
-          role: 'student',
-          token: 'mock-token-' + Date.now()
-        }
-      } as T;
-      
-    default:
-      throw new ApiError(`Mock API does not support action: ${action}`);
-  }
-}
 
 interface FetchArgs {
   action: string;
@@ -93,51 +52,37 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
   }
 
   const params = withAction(action);
-  if (API_KEY) {
-    params.set("key", API_KEY);
-  }
-  
-  // เพิ่ม query parameters
+  if (API_KEY) params.set("key", API_KEY);
+
   if (query) {
     Object.entries(query).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        params.set(key, String(value));
-      }
+      if (value !== undefined && value !== null) params.set(key, String(value));
     });
   }
 
-  const url = `${BASE_URL}?${params.toString()}`;
-  
-  // สำหรับ POST request ให้ส่ง token และ body ใน payload
-  const requestBody = method === "POST" ? {
-    ...body,
-    ...(token ? { token } : {}),
-  } : undefined;
+const url = `/api/gas?${params.toString()}`;
 
-  let res: Response;
-  
-  try {
-    res = await fetch(url, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: requestBody ? JSON.stringify(requestBody) : undefined,
-      cache: "no-store",
-      mode: "cors", // เพิ่ม CORS mode
-    });
-  } catch (error) {
-    console.error("Network error:", error);
-    
-    // หากเป็น register หรือ login และเกิด error ให้ลองใช้ mock data ชั่วคราว
-    if ((action === 'register' || action === 'login') && method === 'POST') {
-      console.warn("API connection failed, falling back to mock mode");
-      // สลับไปใช้ mock data ชั่วคราว
-      return await callMockApi(args);
-    }
-    
-    throw new Error(`ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้: ${error instanceof Error ? error.message : 'Unknown error'}`);
+  // ส่ง token + body เฉพาะ POST
+  const requestBody =
+    method === "POST"
+      ? {
+          ...body,
+          ...(token ? { token } : {}),
+        }
+      : undefined;
+
+  // หลีกเลี่ยง CORS preflight: GET ไม่ใส่ header เลย, POST ใช้ text/plain
+  const headers: Record<string, string> = {};
+  if (method === "POST") {
+    headers["Content-Type"] = "text/plain;charset=utf-8";
   }
+
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: requestBody ? JSON.stringify(requestBody) : undefined,
+    cache: "no-store",
+  });
 
   if (!res.ok) {
     const payload = await res.text();
@@ -145,7 +90,7 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
   }
 
   const payload = (await res.json()) as ApiResponse<T>;
-  if (!payload.success || !payload.data) {
+  if (!payload.success || payload.data === undefined || payload.data === null) {
     throw new ApiError(payload.error ?? "Unknown API error");
   }
 
@@ -157,6 +102,22 @@ export const api = {
     return callApi<{ message: string }>({ action: "ping" });
   },
 
+  async sendOTP(email: string) {
+    return callApi<{ message: string }>({
+      action: "sendOTP",
+      method: "POST",
+      body: { email },
+    });
+  },
+
+  async verifyOTP(email: string, otp: string) {
+    return callApi<{ message: string }>({
+      action: "verifyOTP",
+      method: "POST",
+      body: { email, otp },
+    });
+  },
+
   async register(input: {
     role: User["role"];
     fullName: string;
@@ -165,10 +126,9 @@ export const api = {
     gender: User["gender"];
     birthdate: string;
     classCode?: string;
+    otpVerified?: boolean;
   }) {
-    // แปลงเพศเป็นภาษาไทยตาม Apps Script
     const genderThai = input.gender === "male" ? "ชาย" : "หญิง";
-    
     return callApi<SessionPayload>({
       action: "register",
       method: "POST",
@@ -238,9 +198,72 @@ export const api = {
     });
   },
 
+  async getClassStudents(token: string, classId: string) {
+    return callApi<{ students: any[] }>({
+      action: "getClassStudents",
+      token,
+      query: { classId },
+    });
+  },
+
+  async createStandard(token: string, standardData: any) {
+    return callApi<{ id: string; success: boolean }>({
+      action: "createStandard",
+      method: "POST",
+      token,
+      body: standardData,
+    });
+  },
+
+  async updateStandard(token: string, standardData: any) {
+    return callApi<{ success: boolean }>({
+      action: "updateStandard",
+      method: "POST",
+      token,
+      body: standardData,
+    });
+  },
+
+  async deleteStandard(token: string, standardId: string) {
+    return callApi<{ success: boolean }>({
+      action: "deleteStandard",
+      method: "POST",
+      token,
+      query: { standardId },
+    });
+  },
+
+  async importStudents(token: string, data: { classId: string; students: any[] }) {
+    return callApi<{ success: boolean; imported: number }>({
+      action: "importStudents",
+      method: "POST",
+      token,
+      body: data,
+    });
+  },
+
   async listStandards(token: string) {
     return callApi<{ standards: StudentDashboardPayload["standards"] }>({
       action: "standards",
+      token,
+    });
+  },
+
+  // Helper method for easier API calls
+  async post<T>(action: string, body: any, token?: string): Promise<T> {
+    return callApi<T>({
+      action,
+      method: "POST",
+      body,
+      token,
+    });
+  },
+
+  async get<T>(action: string, query?: Record<string, string | number>, token?: string): Promise<T> {
+    return callApi<T>({
+      action,
+      method: "GET",
+      query,
       token,
     });
   },
