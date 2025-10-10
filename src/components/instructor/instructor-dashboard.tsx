@@ -180,6 +180,7 @@ export function InstructorDashboard() {
         classId={selectedClass.id}
         className={selectedClass.name}
         onBack={() => setSelectedClass(null)}
+        onImportStudents={() => handleImportStudents(selectedClass.id)}
       />
     );
   }
@@ -298,6 +299,7 @@ export function InstructorDashboard() {
                   classData={classData}
                   onViewDetails={handleViewDetails}
                   onExportData={handleExportData}
+                  onImportStudents={handleImportStudents}
                 />
               ))}
             </div>

@@ -237,6 +237,13 @@ function handleRequest(method, e) {
           ),
         );
 
+      case "createRosterTemplate":
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            createRosterTemplate(user, payload),
+          ),
+        );
+
       default:
         return respondError(`Unsupported action: ${action}`, 404);
     }
@@ -389,21 +396,27 @@ function normalizeGender(g) {
 // --- ✅ ระบบ OTP สำหรับการสมัครสมาชิก ---
 // ===============================================================
 function sendOTP(input) {
-  const { email } = input;
-  if (!email) throw new Error("กรุณากรอกอีเมล");
+  const rawEmail = input?.email;
+  if (!rawEmail) throw new Error("กรุณากรอกอีเมล");
 
-  // สร้าง OTP 6 หลัก
+  const email = String(rawEmail).trim().toLowerCase();
+  if (!email) throw new Error("กรุณากรอกอีเมลให้ถูกต้อง");
+
+  const users = listUsers();
+  if (users.find((u) => String(u.email).toLowerCase() === email)) {
+    throw new Error("อีเมลถูกใช้แล้ว");
+  }
+
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  const expireTime = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // หมดอายุใน 10 นาที
-  
-  // เก็บ OTP ใน Properties (ใช้ email เป็น key)
+  const expireTime = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
   const properties = PropertiesService.getScriptProperties();
   properties.setProperty(`otp_${email}`, JSON.stringify({
     code: otp,
-    expires: expireTime
+    expires: expireTime,
   }));
-  
-  // ส่งอีเมล OTP
+  properties.deleteProperty(`otp_verified_${email}`);
+
   try {
     MailApp.sendEmail({
       to: email,
@@ -424,53 +437,91 @@ function sendOTP(input) {
 }
 
 function verifyOTP(input) {
-  const { email, otp } = input;
-  if (!email || !otp) throw new Error("กรุณากรอกอีเมลและรหัส OTP");
-  
+  const rawEmail = input?.email;
+  const otp = input?.otp;
+  if (!rawEmail || !otp) throw new Error("กรุณากรอกอีเมลและรหัส OTP");
+
+  const email = String(rawEmail).trim().toLowerCase();
+  if (!email) throw new Error("กรุณากรอกอีเมลให้ถูกต้อง");
+
   const properties = PropertiesService.getScriptProperties();
   const storedOTPData = properties.getProperty(`otp_${email}`);
-  
+
   if (!storedOTPData) {
     throw new Error("ไม่พบรหัส OTP หรือหมดอายุแล้ว");
   }
-  
+
   const otpData = JSON.parse(storedOTPData);
-  const now = new Date().toISOString();
-  
-  if (now > otpData.expires) {
-    // ลบ OTP ที่หมดอายุ
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  if (nowIso > otpData.expires) {
     properties.deleteProperty(`otp_${email}`);
     throw new Error("รหัส OTP หมดอายุแล้ว กรุณาขอรหัสใหม่");
   }
-  
+
   if (otp !== otpData.code) {
     throw new Error("รหัส OTP ไม่ถูกต้อง");
   }
-  
-  // ลบ OTP หลังจากยืนยันสำเร็จ
+
   properties.deleteProperty(`otp_${email}`);
+  properties.setProperty(
+    `otp_verified_${email}`,
+    JSON.stringify({
+      verifiedAt: nowIso,
+      expires: new Date(now.getTime() + 30 * 60 * 1000).toISOString(),
+    }),
+  );
+
   return { message: "ยืนยัน OTP สำเร็จ" };
 }
 
 function registerUser(input) {
-  const { role, fullName, email, password, gender, birthdate, classCode, otpVerified } = input;
+  const {
+    role,
+    fullName,
+    email: rawEmail,
+    password,
+    gender,
+    birthdate,
+    classCode,
+    otpVerified,
+  } = input;
 
-  if (!role || !fullName || !email || !password || !gender || !birthdate) {
+  if (!role || !fullName || !rawEmail || !password || !gender || !birthdate) {
     throw new Error("กรอกข้อมูลไม่ครบ");
   }
 
-  // เช็คว่ายืนยัน OTP แล้วหรือไม่ (ยกเว้น admin/instructor)
-  if (role === "student" && !otpVerified) {
-    throw new Error("กรุณายืนยัน OTP ก่อนสมัครสมาชิก");
-  }
+  const email = String(rawEmail).trim().toLowerCase();
+  if (!email) throw new Error("กรุณากรอกอีเมลให้ถูกต้อง");
+
+  const properties = PropertiesService.getScriptProperties();
 
   const users = listUsers();
-  if (users.find((u) => u.email.toLowerCase() === String(email).toLowerCase())) {
+  if (users.find((u) => String(u.email).toLowerCase() === email)) {
     throw new Error("อีเมลถูกใช้แล้ว");
   }
 
   let classId = "";
   if (role === "student") {
+    if (!otpVerified) {
+      throw new Error("กรุณายืนยัน OTP ก่อนสมัครสมาชิก");
+    }
+
+    const verificationData = properties.getProperty(`otp_verified_${email}`);
+    if (!verificationData) {
+      throw new Error("ไม่พบการยืนยัน OTP กรุณาลองใหม่อีกครั้ง");
+    }
+
+    const parsedVerification = JSON.parse(verificationData);
+    const nowIso = new Date().toISOString();
+    if (parsedVerification.expires && nowIso > parsedVerification.expires) {
+      properties.deleteProperty(`otp_verified_${email}`);
+      throw new Error("การยืนยัน OTP หมดอายุแล้ว กรุณาขอรหัสใหม่");
+    }
+
+    properties.deleteProperty(`otp_verified_${email}`);
+
     if (!classCode) throw new Error("นักเรียนต้องกรอกรหัสชั้นเรียน");
     const klass = findClassByCode(classCode);
     if (!klass) throw new Error("ไม่พบรหัสชั้นเรียน");
@@ -482,7 +533,7 @@ function registerUser(input) {
     id: generateId(),
     role,
     full_name: fullName,
-    email: String(email).toLowerCase(),
+    email,
     password_hash: hashPassword(password),
     gender: normalizeGender(gender),
     birthdate,
@@ -540,9 +591,94 @@ function joinClass(user, input) {
   return { classId: klass.id };
 }
 
+function createRosterTemplate(user, input) {
+  const { classId, className, classCode } = input || {};
+
+  const tz = Session.getScriptTimeZone() || "Asia/Bangkok";
+  const timestamp = Utilities.formatDate(new Date(), tz, "yyyyMMdd_HHmm");
+  const safeClassName = (className || "")
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .trim();
+  const baseName = safeClassName
+    ? `แบบฟอร์มรวบรวมรายชื่อนักศึกษา_${safeClassName}`
+    : "แบบฟอร์มรวบรวมรายชื่อนักศึกษา";
+  const spreadsheetName = `${baseName}_${timestamp}`;
+
+  const spreadsheet = SpreadsheetApp.create(spreadsheetName);
+  const sheet = spreadsheet.getActiveSheet();
+  sheet.setName("รายชื่อนักศึกษา");
+  sheet.clear();
+
+  const headers = [
+    "studentId",
+    "firstName",
+    "lastName",
+    "email",
+    "gender",
+    "birthdate",
+  ];
+
+  sheet.appendRow(headers);
+
+  const sampleRows = [
+    ["65012345", "สมชาย", "ใจดี", "somchai@example.com", "male", "2004-01-15"],
+    ["65012346", "สมหญิง", "สวยงาม", "somying@example.com", "female", "2005-03-22"],
+    ["65012347", "วิทยา", "เก่งมาก", "", "male", "2004-07-08"],
+  ];
+  sheet.getRange(2, 1, sampleRows.length, headers.length).setValues(sampleRows);
+
+  sheet.setFrozenRows(1);
+  sheet.getRange(1, 1, 1, headers.length)
+    .setBackground("#1d4ed8")
+    .setFontColor("#ffffff")
+    .setFontWeight("bold")
+    .setHorizontalAlignment("center");
+  sheet.autoResizeColumns(1, headers.length);
+
+  const instructions = [
+    "กรุณากรอกข้อมูลตามหัวตารางและอย่าเปลี่ยนชื่อหัวตาราง",
+    className ? `ชั้นเรียน: ${className}${classCode ? ` (${classCode})` : ""}` : "",
+    classId ? `รหัสชั้นเรียนในระบบ: ${classId}` : "",
+    "หลังจากกรอกเสร็จให้ดาวน์โหลดเป็น CSV แล้วนำเข้าในระบบ WTH Fitness",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  sheet.getRange("A1").setNote(instructions);
+
+  const file = DriveApp.getFileById(spreadsheet.getId());
+  try {
+    file.addEditor(user.email);
+  } catch (error) {
+    Logger.log(`Cannot add editor ${user.email}: ${error.message}`);
+  }
+
+  const rosterFolderId = getProperty("ROSTER_FOLDER_ID");
+  if (rosterFolderId) {
+    try {
+      const folder = DriveApp.getFolderById(rosterFolderId);
+      folder.addFile(file);
+      const parents = file.getParents();
+      while (parents.hasNext()) {
+        const parent = parents.next();
+        if (parent.getId() !== rosterFolderId) {
+          parent.removeFile(file);
+        }
+      }
+    } catch (error) {
+      Logger.log(`Unable to move roster sheet to folder ${rosterFolderId}: ${error.message}`);
+    }
+  }
+
+  return {
+    spreadsheetId: spreadsheet.getId(),
+    spreadsheetUrl: spreadsheet.getUrl(),
+    name: spreadsheetName,
+  };
+}
+
 function importStudents(user, input) {
   const { classId, students } = input;
-  
+
   // ตรวจสอบข้อมูลที่จำเป็น
   if (!classId) throw new Error("กรุณาระบุรหัสชั้นเรียน");
   if (!students || !Array.isArray(students) || students.length === 0) {
