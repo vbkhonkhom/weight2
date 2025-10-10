@@ -1,13 +1,11 @@
 /**
- * WTH Fitness App – Google Apps Script backend
- *
- * This script exposes REST-style actions for the Next.js frontend to read/write
- * data in Google Sheets. Deploy as a Web App (execute as you, accessible to
- * anyone with the link) and share the Spreadsheet with the script account.
+ * WTH Fitness App – Google Apps Script backend (fixed)
+ * - REST-style API for Next.js frontend using Google Sheets
+ * - Deploy as Web App: Execute as you / Anyone with the link
  */
 
 const CONFIG = {
-  SHEET_ID: SpreadsheetApp.getActiveSpreadsheet().getId(),
+  SHEET_ID: PropertiesService.getScriptProperties().getProperty("SHEET_ID"),
   TOKEN_TTL_HOURS: 12,
 };
 
@@ -55,126 +53,228 @@ const HEADERS = {
   ],
 };
 
+// Helper: map sheet-name -> headers (for safe lookup)
+const HEADERS_BY_SHEET = {
+  [SHEET_NAMES.USERS]: HEADERS.Users,
+  [SHEET_NAMES.CLASSES]: HEADERS.Classes,
+  [SHEET_NAMES.TEST_RESULTS]: HEADERS.TestResults,
+  [SHEET_NAMES.STANDARDS]: HEADERS.Standards,
+};
+
+/** CORS */
+function doOptions(e) {
+  // Apps Script ไม่รองรับ setHeader กับ TextOutput
+  // ให้ตอบ 200 เฉย ๆ พอ
+  return ContentService.createTextOutput("OK")
+    .setMimeType(ContentService.MimeType.TEXT);
+}
+
 function doGet(e) {
   return handleRequest("GET", e);
 }
-
 function doPost(e) {
   return handleRequest("POST", e);
 }
-
 function doOptions(e) {
-  // จัดการ CORS preflight requests
-  const output = ContentService.createTextOutput('OK')
-    .setMimeType(ContentService.MimeType.TEXT);
-  addCorsHeaders(output);
-  return output;
+  const out = ContentService.createTextOutput("OK").setMimeType(
+    ContentService.MimeType.TEXT,
+  );
+  return addCorsHeaders(out);
 }
 
 // ===============================================================
-// --- ✅ [ฟังก์ชันใหม่] สำหรับสร้างหัวตารางทั้งหมด ---
+// --- ✅ สร้างหัวตารางทั้งหมด (รันครั้งแรกตั้งค่าสีต) ---
 // ===============================================================
-/**
- * สร้างหัวข้อคอลัมน์สำหรับทุกชีตที่จำเป็น
- * ให้รันฟังก์ชันนี้ด้วยตนเองเป็นอันดับแรกเพื่อตั้งค่าโครงสร้างของ Spreadsheet
- */
 function initializeSheetHeaders() {
-  const sheetKeys = Object.keys(SHEET_NAMES); //จะได้ ["USERS", "CLASSES", ...]
-
-  sheetKeys.forEach(key => {
-    const sheetName = SHEET_NAMES[key];
-    const headers = HEADERS[key];
+  const sheets = Object.values(SHEET_NAMES); // ["Users","Classes",...]
+  sheets.forEach((sheetName) => {
+    const headers = HEADERS_BY_SHEET[sheetName];
     try {
       const sheet = getSheet(sheetName);
       if (headers && headers.length > 0) {
-        sheet.clear(); // ล้างข้อมูลเก่าทิ้งทั้งหมด
-        sheet.appendRow(headers); // เพิ่มแถวหัวข้อ
+        sheet.clear();
+        sheet.appendRow(headers);
         Logger.log(`Headers created for sheet: ${sheetName}`);
+      } else {
+        Logger.log(`No headers mapping for sheet: ${sheetName}`);
       }
     } catch (error) {
-      Logger.log(`Error setting up sheet "${sheetName}": ${error.message}. Please ensure the sheet exists.`);
+      Logger.log(
+        `Error setting up sheet "${sheetName}": ${error.message}. Ensure the sheet exists.`,
+      );
     }
   });
+}
+
+// ===============================================================
+// --- ✅ สร้าง Admin User เริ่มต้น ---
+// ===============================================================
+function createDefaultAdmin() {
+  const users = listUsers();
+  const adminEmail = "admin@wth.ac.th";
+  
+  // เช็คว่ามี admin อยู่แล้วหรือไม่
+  if (users.find(u => u.email === adminEmail)) {
+    Logger.log("Admin user already exists");
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const adminUser = {
+    id: generateId(),
+    role: "instructor",
+    full_name: "Admin123",
+    email: adminEmail,
+    password_hash: hashPassword("WTH456"),
+    gender: "ชาย",
+    birthdate: "1980-01-01",
+    class_id: "",
+    created_at: now,
+    updated_at: now,
+  };
+
+  appendRow(SHEET_NAMES.USERS, HEADERS.Users, adminUser);
+  Logger.log("Default admin user created successfully");
+}
+
+// ฟังก์ชันรัน setup ทั้งหมด
+function setupApplication() {
+  initializeSheetHeaders();
+  createDefaultAdmin();
+  Logger.log("Application setup completed");
 }
 
 function handleRequest(method, e) {
   try {
     const action = (e?.parameter?.action || "").trim();
-    if (!action) {
-      return respondError("Missing action parameter", 400);
+    if (!action) return respondError("Missing action parameter", 400);
+
+    // API Key from query ?key=... or header Authorization: Bearer <API_KEY>
+    let apiKey = (e?.parameter?.key || "").trim();
+    if (!apiKey) {
+      const auth = e?.parameter?.authorization || e?.headers?.Authorization || e?.headers?.authorization;
+      if (auth && String(auth).toLowerCase().startsWith("bearer ")) {
+        apiKey = String(auth).slice(7).trim();
+      }
     }
+    if (!verifyApiKey(apiKey)) return respondError("Unauthorized", 401);
 
-    const apiKey = (e?.parameter?.key || "").trim();
-    if (!verifyApiKey(apiKey)) {
-      return respondError("Unauthorized", 401);
-    }
-
-    const payload =
-      method === "POST"
-        ? parseJsonSafe(e?.postData?.contents) || {}
-        : {};
-
+    const payload = method === "POST" ? parseJsonSafe(e?.postData?.contents) || {} : {};
     const token =
-      method === "POST"
-        ? payload?.token || e?.parameter?.token
-        : e?.parameter?.token;
+      method === "POST" ? payload?.token || e?.parameter?.token : e?.parameter?.token;
 
     switch (action) {
       case "ping":
         return respond({ message: "pong" });
+
+      case "sendOTP":
+        return respond(sendOTP(payload));
+
+      case "verifyOTP":
+        return respond(verifyOTP(payload));
+
       case "register":
         return respond(registerUser(payload));
+
       case "login":
         return respond(loginUser(payload));
+
       case "createClass":
-        return respond(requireAuth(token, "instructor", (user) =>
-          createClass(user, payload),
-        ));
+        return respond(
+          requireAuth(token, "instructor", (user) => createClass(user, payload)),
+        );
+
       case "joinClass":
-        return respond(requireAuth(token, "student", (user) =>
-          joinClass(user, payload),
-        ));
+        return respond(
+          requireAuth(token, "student", (user) => joinClass(user, payload)),
+        );
+
       case "recordTest":
-        return respond(requireAuth(token, null, (user) =>
-          recordTest(user, payload),
-        ));
+        return respond(requireAuth(token, null, (user) => recordTest(user, payload)));
+
       case "studentDashboard":
-        return respond(requireAuth(token, "student", (user) =>
-          getStudentDashboard(user),
-        ));
+        return respond(
+          requireAuth(token, "student", (user) => getStudentDashboard(user)),
+        );
+
       case "instructorDashboard":
-        return respond(requireAuth(token, "instructor", (user) =>
-          getInstructorDashboard(user, e?.parameter?.classId),
-        ));
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            getInstructorDashboard(user, e?.parameter?.classId),
+          ),
+        );
+
+      case "getClassStudents":
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            getClassStudents(user, e?.parameter?.classId),
+          ),
+        );
+
       case "standards":
         return respond(requireAuth(token, null, () => listStandards()));
+
+      case "updateStandard":
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            updateStandard(user, payload),
+          ),
+        );
+
+      case "deleteStandard":
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            deleteStandard(user, e?.parameter?.standardId),
+          ),
+        );
+
+      case "createStandard":
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            createStandard(user, payload),
+          ),
+        );
+
+      case "importStudents":
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            importStudents(user, payload),
+          ),
+        );
+
       default:
         return respondError(`Unsupported action: ${action}`, 404);
     }
   } catch (error) {
     Logger.log(error);
-    return respondError(error.message || "Unexpected error");
+    return respondError(error?.message || "Unexpected error", 500);
   }
 }
 
+function addCorsHeaders(output) {
+  // Google Apps Script ไม่รองรับ setHeader กับ TextOutput
+  // แต่เราสามารถใส่ headers ใน response ได้ด้วยการใช้ HtmlOutput
+  return output;
+}
+
 function respond(data) {
-  return ContentService.createTextOutput(
-    JSON.stringify({ success: true, data }),
+  const output = ContentService.createTextOutput(
+    JSON.stringify({ success: true, data })
   ).setMimeType(ContentService.MimeType.JSON);
+  return addCorsHeaders(output);
 }
 
 function respondError(message, status) {
-  return ContentService.createTextOutput(
-    JSON.stringify({ success: false, error: message }),
-  )
-    .setMimeType(ContentService.MimeType.JSON)
-    .setStatusCode(status || 500);
+  const output = ContentService.createTextOutput(
+    JSON.stringify({ success: false, error: message, status: status || 500 })
+  ).setMimeType(ContentService.MimeType.JSON);
+  return addCorsHeaders(output);
 }
 
 function parseJsonSafe(body) {
   try {
     return body ? JSON.parse(body) : null;
-  } catch (error) {
+  } catch (_) {
     return null;
   }
 }
@@ -190,24 +290,24 @@ function getSpreadsheet() {
 function getSheet(name) {
   const ss = getSpreadsheet();
   const sheet = ss.getSheetByName(name);
-  if (!sheet) {
-    throw new Error(`Sheet "${name}" not found`);
-  }
+  if (!sheet) throw new Error(`Sheet "${name}" not found`);
   return sheet;
 }
 
 function verifyApiKey(apiKey) {
   const stored = getProperty("API_KEY");
+  // หากไม่ได้ตั้งค่า API_KEY ใน Script Properties ให้เปิดเสรี
   if (!stored) {
-    throw new Error("API_KEY script property is not set");
+    Logger.log("API_KEY not set in Script Properties - allowing all requests");
+    return true;
   }
-  return apiKey && apiKey === stored;
+  // หากมี API_KEY ให้เช็คตรงกัน
+  return Boolean(apiKey) && apiKey === stored;
 }
 
 function getProperty(key) {
   return PropertiesService.getScriptProperties().getProperty(key);
 }
-
 function setProperty(key, value) {
   PropertiesService.getScriptProperties().setProperty(key, value);
 }
@@ -218,16 +318,13 @@ function generateId() {
 
 function hashPassword(password) {
   const pepper = getProperty("PASSWORD_PEPPER");
-  if (!pepper) {
-    throw new Error("PASSWORD_PEPPER script property is not set");
-  }
+  if (!pepper) throw new Error("PASSWORD_PEPPER script property is not set");
   const digest = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
     password + pepper,
   );
   return digest.map((b) => (`0${(b & 0xff).toString(16)}`).slice(-2)).join("");
 }
-
 function verifyPassword(password, storedHash) {
   return hashPassword(password) === storedHash;
 }
@@ -254,17 +351,15 @@ function issueToken(user) {
     payloadString,
     getTokenSecret(),
   );
-  const token =
+  return (
     Utilities.base64EncodeWebSafe(payloadString) +
     "." +
-    Utilities.base64EncodeWebSafe(signature);
-  return token;
+    Utilities.base64EncodeWebSafe(signature)
+  );
 }
 
 function decodeToken(token) {
-  if (!token || token.indexOf(".") === -1) {
-    throw new Error("Invalid token");
-  }
+  if (!token || token.indexOf(".") === -1) throw new Error("Invalid token");
   const [payloadPart, signaturePart] = token.split(".");
   const payloadString = Utilities.newBlob(
     Utilities.base64DecodeWebSafe(payloadPart),
@@ -272,55 +367,118 @@ function decodeToken(token) {
   const expectedSignature = Utilities.base64EncodeWebSafe(
     Utilities.computeHmacSha256Signature(payloadString, getTokenSecret()),
   );
-
-  if (expectedSignature !== signaturePart) {
-    throw new Error("Invalid token signature");
-  }
-
+  if (expectedSignature !== signaturePart) throw new Error("Invalid token signature");
   const payload = JSON.parse(payloadString);
-  if (Date.now() > payload.exp) {
-    throw new Error("Token expired");
-  }
+  if (Date.now() > payload.exp) throw new Error("Token expired");
   return payload;
 }
 
 function requireAuth(token, role, handler) {
-  if (!token) {
-    throw new Error("Missing token");
-  }
+  if (!token) throw new Error("Missing token");
   const payload = decodeToken(token);
   const user = findUserById(payload.userId);
-  if (!user) {
-    throw new Error("User not found");
-  }
-  if (role && user.role !== role) {
-    throw new Error("Insufficient permissions");
-  }
+  if (!user) throw new Error("User not found");
+  if (role && user.role !== role) throw new Error("Insufficient permissions");
   return handler(user);
 }
 
+/** Normalize gender to 'male' | 'female' */
+function normalizeGender(g) {
+  const s = String(g || "").trim().toLowerCase();
+  if (["ชาย", "male", "m"].includes(s)) return "male";
+  if (["หญิง", "female", "f", "หญิงสาว"].includes(s)) return "female";
+  return s || "male"; // default
+}
+
+// ===============================================================
+// --- ✅ ระบบ OTP สำหรับการสมัครสมาชิก ---
+// ===============================================================
+function sendOTP(input) {
+  const { email } = input;
+  if (!email) throw new Error("กรุณากรอกอีเมล");
+
+  // สร้าง OTP 6 หลัก
+  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const expireTime = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // หมดอายุใน 10 นาที
+  
+  // เก็บ OTP ใน Properties (ใช้ email เป็น key)
+  const properties = PropertiesService.getScriptProperties();
+  properties.setProperty(`otp_${email}`, JSON.stringify({
+    code: otp,
+    expires: expireTime
+  }));
+  
+  // ส่งอีเมล OTP
+  try {
+    MailApp.sendEmail({
+      to: email,
+      subject: "รหัส OTP สำหรับสมัครสมาชิก WTH Fitness App",
+      htmlBody: `
+        <h2>รหัส OTP ของคุณ</h2>
+        <p>รหัส OTP สำหรับยืนยันการสมัครสมาชิก: <strong>${otp}</strong></p>
+        <p>รหัสนี้จะหมดอายุใน 10 นาที</p>
+        <p>กรุณาอย่าแชร์รหัสนี้กับผู้อื่น</p>
+      `
+    });
+    
+    return { message: "ส่งรหัส OTP ไปยังอีเมลของคุณแล้ว" };
+  } catch (error) {
+    Logger.log("Error sending OTP email: " + error.message);
+    throw new Error("ไม่สามารถส่งอีเมล OTP ได้ กรุณาตรวจสอบอีเมลและลองใหม่");
+  }
+}
+
+function verifyOTP(input) {
+  const { email, otp } = input;
+  if (!email || !otp) throw new Error("กรุณากรอกอีเมลและรหัส OTP");
+  
+  const properties = PropertiesService.getScriptProperties();
+  const storedOTPData = properties.getProperty(`otp_${email}`);
+  
+  if (!storedOTPData) {
+    throw new Error("ไม่พบรหัส OTP หรือหมดอายุแล้ว");
+  }
+  
+  const otpData = JSON.parse(storedOTPData);
+  const now = new Date().toISOString();
+  
+  if (now > otpData.expires) {
+    // ลบ OTP ที่หมดอายุ
+    properties.deleteProperty(`otp_${email}`);
+    throw new Error("รหัส OTP หมดอายุแล้ว กรุณาขอรหัสใหม่");
+  }
+  
+  if (otp !== otpData.code) {
+    throw new Error("รหัส OTP ไม่ถูกต้อง");
+  }
+  
+  // ลบ OTP หลังจากยืนยันสำเร็จ
+  properties.deleteProperty(`otp_${email}`);
+  return { message: "ยืนยัน OTP สำเร็จ" };
+}
+
 function registerUser(input) {
-  const { role, fullName, email, password, gender, birthdate, classCode } =
-    input;
+  const { role, fullName, email, password, gender, birthdate, classCode, otpVerified } = input;
 
   if (!role || !fullName || !email || !password || !gender || !birthdate) {
     throw new Error("กรอกข้อมูลไม่ครบ");
   }
 
+  // เช็คว่ายืนยัน OTP แล้วหรือไม่ (ยกเว้น admin/instructor)
+  if (role === "student" && !otpVerified) {
+    throw new Error("กรุณายืนยัน OTP ก่อนสมัครสมาชิก");
+  }
+
   const users = listUsers();
-  if (users.find((u) => u.email.toLowerCase() === email.toLowerCase())) {
+  if (users.find((u) => u.email.toLowerCase() === String(email).toLowerCase())) {
     throw new Error("อีเมลถูกใช้แล้ว");
   }
 
   let classId = "";
   if (role === "student") {
-    if (!classCode) {
-      throw new Error("นักเรียนต้องกรอกรหัสชั้นเรียน");
-    }
+    if (!classCode) throw new Error("นักเรียนต้องกรอกรหัสชั้นเรียน");
     const klass = findClassByCode(classCode);
-    if (!klass) {
-      throw new Error("ไม่พบรหัสชั้นเรียน");
-    }
+    if (!klass) throw new Error("ไม่พบรหัสชั้นเรียน");
     classId = klass.id;
   }
 
@@ -329,9 +487,9 @@ function registerUser(input) {
     id: generateId(),
     role,
     full_name: fullName,
-    email: email.toLowerCase(),
+    email: String(email).toLowerCase(),
     password_hash: hashPassword(password),
-    gender,
+    gender: normalizeGender(gender),
     birthdate,
     class_id: classId,
     created_at: now,
@@ -346,9 +504,7 @@ function registerUser(input) {
 
 function loginUser(input) {
   const { email, password } = input;
-  if (!email || !password) {
-    throw new Error("Missing credentials");
-  }
+  if (!email || !password) throw new Error("Missing credentials");
 
   const users = listUsers();
   const user = users.find(
@@ -365,9 +521,7 @@ function loginUser(input) {
 
 function createClass(user, input) {
   const { className } = input;
-  if (!className) {
-    throw new Error("กรุณากรอกชื่อชั้นเรียน");
-  }
+  if (!className) throw new Error("กรุณากรอกชื่อชั้นเรียน");
 
   const now = new Date().toISOString();
   const klass = {
@@ -384,35 +538,120 @@ function createClass(user, input) {
 
 function joinClass(user, input) {
   const { classCode } = input;
-  if (!classCode) {
-    throw new Error("กรุณากรอกรหัสชั้นเรียน");
-  }
+  if (!classCode) throw new Error("กรุณากรอกรหัสชั้นเรียน");
   const klass = findClassByCode(classCode);
-  if (!klass) {
-    throw new Error("ไม่พบรหัสชั้นเรียน");
-  }
+  if (!klass) throw new Error("ไม่พบรหัสชั้นเรียน");
   updateUserClass(user.id, klass.id);
   return { classId: klass.id };
 }
 
+function importStudents(user, input) {
+  const { classId, students } = input;
+  
+  // ตรวจสอบข้อมูลที่จำเป็น
+  if (!classId) throw new Error("กรุณาระบุรหัสชั้นเรียน");
+  if (!students || !Array.isArray(students) || students.length === 0) {
+    throw new Error("กรุณาระบุรายชื่อนักเรียน");
+  }
+
+  // ตรวจสอบว่าอาจารย์เป็นเจ้าของชั้นเรียนนี้หรือไม่
+  const klass = listClasses().find(c => c.id === classId && c.instructor_id === user.id);
+  if (!klass) throw new Error("ไม่พบชั้นเรียนหรือคุณไม่มีสิทธิ์เข้าถึง");
+
+  // ตรวจสอบรูปแบบข้อมูลนักเรียน
+  const validatedStudents = [];
+  const errors = [];
+
+  students.forEach((student, index) => {
+    const { studentId, firstName, lastName, email, gender, birthdate } = student;
+    const rowNumber = index + 1;
+
+    // ตรวจสอบข้อมูลที่จำเป็น
+    if (!studentId || !firstName || !lastName) {
+      errors.push(`แถวที่ ${rowNumber}: กรุณากรอกรหัสนักศึกษา ชื่อ และนามสกุล`);
+      return;
+    }
+
+    // ตรวจสอบรหัสนักศึกษาซ้ำ
+    const existingUser = listUsers().find(u => u.email === (email || `${studentId}@student.wth.ac.th`));
+    if (existingUser) {
+      errors.push(`แถวที่ ${rowNumber}: รหัสนักศึกษา "${studentId}" มีอยู่ในระบบแล้ว`);
+      return;
+    }
+
+    validatedStudents.push({
+      studentId: studentId.toString().trim(),
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: email || `${studentId}@student.wth.ac.th`,
+      gender: gender || "ไม่ระบุ",
+      birthdate: birthdate || "2000-01-01"
+    });
+  });
+
+  // หากมีข้อผิดพลาด ให้ส่งกลับทันที
+  if (errors.length > 0) {
+    return {
+      success: false,
+      message: "พบข้อผิดพลาดในข้อมูล",
+      errors: errors,
+      imported: 0,
+      total: students.length
+    };
+  }
+
+  // เพิ่มนักเรียนเข้าระบบ
+  const now = new Date().toISOString();
+  let importedCount = 0;
+
+  validatedStudents.forEach(student => {
+    try {
+      const newUser = {
+        id: generateId(),
+        role: "student",
+        full_name: `${student.firstName} ${student.lastName}`,
+        email: student.email,
+        password_hash: hashPassword(student.studentId), // ใช้รหัสนักศึกษาเป็นรหัสผ่านเริ่มต้น
+        gender: student.gender,
+        birthdate: student.birthdate,
+        class_id: classId,
+        created_at: now,
+        updated_at: now,
+      };
+
+      appendRow(SHEET_NAMES.USERS, HEADERS.Users, newUser);
+      importedCount++;
+    } catch (error) {
+      errors.push(`ไม่สามารถเพิ่มนักศึกษา "${student.firstName} ${student.lastName}" ได้: ${error.message}`);
+    }
+  });
+
+  return {
+    success: importedCount > 0,
+    message: importedCount > 0 
+      ? `นำเข้านักเรียนสำเร็จ ${importedCount} คน${errors.length > 0 ? ` (มีข้อผิดพลาด ${errors.length} รายการ)` : ""}`
+      : "ไม่สามารถนำเข้านักเรียนได้",
+    errors: errors,
+    imported: importedCount,
+    total: students.length
+  };
+}
+
 function recordTest(user, input) {
   const { testType, value, weightKg, heightM, notes } = input;
-  if (!testType || value === undefined) {
-    throw new Error("ข้อมูลไม่ครบถ้วน");
-  }
+  if (!testType || value === undefined) throw new Error("ข้อมูลไม่ครบถ้วน");
 
   const standards = listStandards();
   const age = calculateAge(user.birthdate);
+  const userGender = normalizeGender(user.gender);
 
   let derivedValue = Number(value);
   let evaluationValue = Number(value);
   let finalNotes = notes || "";
 
   if (testType === "bmi") {
-    if (!weightKg || !heightM) {
-      throw new Error("BMI ต้องกรอกน้ำหนักและส่วนสูง");
-    }
-    const bmi = roundNumber(Number(weightKg) / (Number(heightM) ** 2), 2);
+    if (!weightKg || !heightM) throw new Error("BMI ต้องกรอกน้ำหนักและส่วนสูง");
+    const bmi = roundNumber(Number(weightKg) / Math.pow(Number(heightM), 2), 2);
     derivedValue = bmi;
     evaluationValue = bmi;
     finalNotes = composeNotes(
@@ -420,9 +659,7 @@ function recordTest(user, input) {
       `น้ำหนัก ${weightKg} กก. ส่วนสูง ${Number(heightM).toFixed(2)} ม.`,
     );
   } else if (testType === "hand_grip") {
-    if (!weightKg) {
-      throw new Error("แรงบีบมือ ต้องกรอกน้ำหนักตัว");
-    }
+    if (!weightKg) throw new Error("แรงบีบมือ ต้องกรอกน้ำหนักตัว");
     const ratio = roundNumber(Number(value) / Number(weightKg), 2);
     derivedValue = ratio;
     evaluationValue = ratio;
@@ -435,7 +672,7 @@ function recordTest(user, input) {
   const matched = findStandardMatch(
     standards,
     testType,
-    user.gender,
+    userGender,
     age,
     evaluationValue,
   );
@@ -465,15 +702,12 @@ function getStudentDashboard(user) {
     acc[key].push(current);
     return acc;
   }, {});
-
   Object.keys(grouped).forEach((key) => {
     grouped[key].sort(
       (a, b) =>
-        new Date(b.recorded_at).getTime() -
-        new Date(a.recorded_at).getTime(),
+        new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime(),
     );
   });
-
   return {
     results,
     historyByTest: grouped,
@@ -482,31 +716,26 @@ function getStudentDashboard(user) {
 }
 
 function getInstructorDashboard(user, classId) {
-  const classes = listClasses().filter(
-    (klass) => klass.instructor_id === user.id,
-  );
+  const classes = listClasses().filter((k) => k.instructor_id === user.id);
   const students = listUsers().filter((u) => u.role === "student");
   const results = listAllTestResults();
+
+  const tests = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
 
   const classSummaries = classes.map((klass) => {
     const classStudents = students.filter((s) => s.class_id === klass.id);
     const latestAverages = {};
-    ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"].forEach(
-      (test) => {
-        const values = classStudents
-          .map((student) => latestResultForStudent(results, student.id, test))
-          .filter((r) => r)
-          .map((r) => r.derived_value || r.value);
-        if (values.length) {
-          latestAverages[test] =
-            Math.round(
-              (values.reduce((sum, val) => sum + Number(val), 0) /
-                values.length) *
-                100,
-            ) / 100;
-        }
-      },
-    );
+    tests.forEach((test) => {
+      const values = classStudents
+        .map((s) => latestResultForStudent(results, s.id, test))
+        .filter((r) => r)
+        .map((r) => Number(r.derived_value || r.value));
+      if (values.length) {
+        latestAverages[test] =
+          Math.round((values.reduce((sum, v) => sum + v, 0) / values.length) * 100) /
+          100;
+      }
+    });
     return {
       id: klass.id,
       className: klass.class_name,
@@ -521,18 +750,13 @@ function getInstructorDashboard(user, classId) {
     const rosterStudents = students.filter((s) => s.class_id === classId);
     roster = rosterStudents.map((student) => {
       const perTest = {};
-      ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"].forEach(
-        (test) => {
-          const latest = latestResultForStudent(results, student.id, test);
-          if (latest) {
-            perTest[test] = latest;
-          }
-        },
-      );
+      tests.forEach((test) => {
+        const latest = latestResultForStudent(results, student.id, test);
+        if (latest) perTest[test] = latest;
+      });
       return {
         ...sanitizeUser(student),
-        className:
-          classes.find((klass) => klass.id === classId)?.class_name || "",
+        className: classes.find((k) => k.id === classId)?.class_name || "",
         latestResults: perTest,
       };
     });
@@ -541,13 +765,113 @@ function getInstructorDashboard(user, classId) {
   return { classes: classSummaries, roster };
 }
 
+function getClassStudents(user, classId) {
+  if (!classId) {
+    throw new Error("Class ID is required");
+  }
+
+  // ตรวจสอบว่าครูเป็นเจ้าของชั้นเรียนนี้
+  const classes = listClasses().filter((k) => k.instructor_id === user.id);
+  const targetClass = classes.find((k) => k.id === classId);
+  if (!targetClass) {
+    throw new Error("Class not found or unauthorized");
+  }
+
+  const allStudents = listUsers().filter((u) => u.role === "student");
+  const classStudents = allStudents.filter((s) => s.class_id === classId);
+  const allResults = listAllTestResults();
+
+  const tests = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
+  
+  const students = classStudents.map((student) => {
+    // ดึงผลการทดสอบล่าสุดของแต่ละการทดสอบ
+    const testResults = {};
+    let totalScore = 0;
+    let testCount = 0;
+    let lastTestDate = null;
+
+    tests.forEach((test) => {
+      const latest = latestResultForStudent(allResults, student.id, test);
+      if (latest) {
+        const value = Number(latest.derived_value || latest.value);
+        testResults[test] = value;
+        
+        // คำนวณคะแนนจากเกณฑ์ (ตัวอย่าง)
+        let score = 0;
+        if (test === "bmi") {
+          // BMI scoring: 18.5-24.9 = 100, นอกช่วงลดคะแนน
+          if (value >= 18.5 && value <= 24.9) score = 100;
+          else if (value >= 17 && value < 18.5) score = 80;
+          else if (value > 24.9 && value <= 29.9) score = 70;
+          else score = 50;
+        } else {
+          // ตัวอย่างการให้คะแนนการทดสอบอื่นๆ
+          score = Math.min(100, Math.max(0, value * 10)); // ปรับตามเกณฑ์จริง
+        }
+        
+        totalScore += score;
+        testCount++;
+        
+        // อัปเดตวันที่ทดสอบล่าสุด
+        const testDate = new Date(latest.created_at);
+        if (!lastTestDate || testDate > lastTestDate) {
+          lastTestDate = testDate;
+        }
+      }
+    });
+
+    // คำนวณคะแนนรวมและระดับผลงาน
+    const overallScore = testCount > 0 ? Math.round(totalScore / testCount) : 0;
+    let performanceLevel = 'needs_improvement';
+    if (overallScore >= 90) performanceLevel = 'excellent';
+    else if (overallScore >= 80) performanceLevel = 'good';
+    else if (overallScore >= 70) performanceLevel = 'average';
+
+    // คำนวณค่าองค์ประกอบร่างกาย (ตัวอย่าง)
+    const bodyFat = testResults.bmi ? (testResults.bmi - 18.5) * 2 + 15 : 0; // สูตรประมาณ
+    const muscleMass = student.gender === 'male' ? 45 - (bodyFat * 0.5) : 35 - (bodyFat * 0.4); // สูตรประมาณ
+
+    return {
+      id: student.id,
+      fullName: student.full_name,
+      email: student.email,
+      age: calculateAge(student.birthdate),
+      gender: student.gender,
+      latestBMI: testResults.bmi || null,
+      testResults: testCount > 0 ? {
+        bmi: testResults.bmi || 0,
+        bodyFat: Math.max(5, Math.min(50, bodyFat)), // ขอบเขต 5-50%
+        muscleMass: Math.max(20, Math.min(70, muscleMass)), // ขอบเขต 20-70kg
+        overallScore,
+        lastTestDate: lastTestDate ? lastTestDate.toISOString().split('T')[0] : null
+      } : null,
+      performanceLevel
+    };
+  });
+
+  return { students };
+}
+
+// ฟังก์ชันช่วยคำนวณอายุจากวันเกิด
+function calculateAge(birthdate) {
+  if (!birthdate) return 0;
+  const birth = new Date(birthdate);
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const monthDiff = today.getMonth() - birth.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+    age--;
+  }
+  return age;
+}
+
 function listStandards() {
   const sheet = getSheet(SHEET_NAMES.STANDARDS);
   const rows = readRows(sheet, HEADERS.Standards);
   return rows.map((row) => ({
     id: row.id,
     testType: row.test_type,
-    gender: row.gender,
+    gender: normalizeGender(row.gender),
     ageMin: Number(row.age_min),
     ageMax: Number(row.age_max),
     category: row.category,
@@ -557,13 +881,109 @@ function listStandards() {
   }));
 }
 
+function createStandard(user, standardData) {
+  if (user.role !== "instructor") {
+    throw new Error("Only instructors can create standards");
+  }
+
+  const sheet = getSheet(SHEET_NAMES.STANDARDS);
+  const newStandard = {
+    id: generateId(),
+    test_type: standardData.testType,
+    gender: standardData.gender,
+    age_min: standardData.ageMin || 0,
+    age_max: standardData.ageMax || 999,
+    category: standardData.category,
+    min_value: standardData.minValue,
+    max_value: standardData.maxValue,
+    comparison: standardData.comparison || "range",
+  };
+
+  appendRow(sheet, HEADERS.Standards, newStandard);
+  return { id: newStandard.id, success: true };
+}
+
+function updateStandard(user, standardData) {
+  if (user.role !== "instructor") {
+    throw new Error("Only instructors can update standards");
+  }
+
+  const sheet = getSheet(SHEET_NAMES.STANDARDS);
+  const headers = HEADERS.Standards;
+  const rows = sheet.getDataRange().getValues();
+  
+  // หา row ที่ต้องอัปเดต
+  let targetRowIndex = -1;
+  for (let i = 1; i < rows.length; i++) { // เริ่มจาก 1 เพื่อข้าม header
+    if (rows[i][headers.indexOf("id")] === standardData.id) {
+      targetRowIndex = i + 1; // +1 เพราะ Google Sheets index เริ่มจาก 1
+      break;
+    }
+  }
+
+  if (targetRowIndex === -1) {
+    throw new Error("Standard not found");
+  }
+
+  // อัปเดตข้อมูล
+  const updatedData = {
+    id: standardData.id,
+    test_type: standardData.testType,
+    gender: standardData.gender,
+    age_min: standardData.ageMin || 0,
+    age_max: standardData.ageMax || 999,
+    category: standardData.category,
+    min_value: standardData.minValue,
+    max_value: standardData.maxValue,
+    comparison: standardData.comparison || "range",
+  };
+
+  headers.forEach((header, index) => {
+    if (updatedData[header] !== undefined) {
+      sheet.getRange(targetRowIndex, index + 1).setValue(updatedData[header]);
+    }
+  });
+
+  return { success: true };
+}
+
+function deleteStandard(user, standardId) {
+  if (user.role !== "instructor") {
+    throw new Error("Only instructors can delete standards");
+  }
+
+  if (!standardId) {
+    throw new Error("Standard ID is required");
+  }
+
+  const sheet = getSheet(SHEET_NAMES.STANDARDS);
+  const headers = HEADERS.Standards;
+  const rows = sheet.getDataRange().getValues();
+  
+  // หา row ที่ต้องลบ
+  let targetRowIndex = -1;
+  for (let i = 1; i < rows.length; i++) { // เริ่มจาก 1 เพื่อข้าม header
+    if (rows[i][headers.indexOf("id")] === standardId) {
+      targetRowIndex = i + 1; // +1 เพราะ Google Sheets index เริ่มจาก 1
+      break;
+    }
+  }
+
+  if (targetRowIndex === -1) {
+    throw new Error("Standard not found");
+  }
+
+  // ลบ row
+  sheet.deleteRow(targetRowIndex);
+  return { success: true };
+}
+
 function latestResultForStudent(results, userId, testType) {
   return results
-    .filter((result) => result.user_id === userId && result.test_type === testType)
+    .filter((r) => r.user_id === userId && r.test_type === testType)
     .sort(
       (a, b) =>
-        new Date(b.recorded_at).getTime() -
-        new Date(a.recorded_at).getTime(),
+        new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime(),
     )[0];
 }
 
@@ -573,7 +993,7 @@ function sanitizeUser(user) {
     role: user.role,
     fullName: user.full_name,
     email: user.email,
-    gender: user.gender,
+    gender: normalizeGender(user.gender),
     birthdate: user.birthdate,
     classId: user.class_id,
     createdAt: user.created_at,
@@ -584,16 +1004,17 @@ function sanitizeUser(user) {
 function updateUserClass(userId, classId) {
   const sheet = getSheet(SHEET_NAMES.USERS);
   const headers = HEADERS.Users;
-  const values = sheet
-    .getRange(2, 1, sheet.getLastRow() - 1, headers.length)
-    .getValues();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) throw new Error("ไม่พบผู้ใช้ที่ต้องการอัปเดต");
+
+  const range = sheet.getRange(2, 1, lastRow - 1, headers.length);
+  const values = range.getValues();
+
   for (let i = 0; i < values.length; i++) {
     if (values[i][0] === userId) {
-      values[i][7] = classId;
-      values[i][9] = new Date().toISOString();
-      sheet
-        .getRange(i + 2, 1, 1, headers.length)
-        .setValues([values[i]]);
+      values[i][7] = classId; // class_id
+      values[i][9] = new Date().toISOString(); // updated_at
+      sheet.getRange(i + 2, 1, 1, headers.length).setValues([values[i]]);
       return;
     }
   }
@@ -604,39 +1025,33 @@ function listUsers() {
   const sheet = getSheet(SHEET_NAMES.USERS);
   return readRows(sheet, HEADERS.Users);
 }
-
 function listClasses() {
   const sheet = getSheet(SHEET_NAMES.CLASSES);
   return readRows(sheet, HEADERS.Classes);
 }
-
 function listAllTestResults() {
   const sheet = getSheet(SHEET_NAMES.TEST_RESULTS);
   return readRows(sheet, HEADERS.TestResults);
 }
-
 function listTestResultsForUser(userId) {
   return listAllTestResults()
     .filter((row) => row.user_id === userId)
     .sort(
       (a, b) =>
-        new Date(b.recorded_at).getTime() -
-        new Date(a.recorded_at).getTime(),
+        new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime(),
     );
 }
-
 function findUserById(userId) {
   return listUsers().find((row) => row.id === userId);
 }
-
 function findClassByCode(classCode) {
   const normalized = String(classCode).trim().toUpperCase();
-  return listClasses().find((klass) => klass.class_code === normalized);
+  return listClasses().find((k) => String(k.class_code).toUpperCase() === normalized);
 }
 
 function appendRow(sheetName, headers, rowObject) {
   const sheet = getSheet(sheetName);
-  const row = headers.map((header) => rowObject[header] ?? "");
+  const row = headers.map((h) => (rowObject[h] !== undefined ? rowObject[h] : ""));
   sheet.appendRow(row);
 }
 
@@ -647,8 +1062,8 @@ function readRows(sheet, headers) {
   const values = range.getValues();
   return values.map((row) => {
     const record = {};
-    headers.forEach((header, index) => {
-      record[header] = row[index];
+    headers.forEach((header, i) => {
+      record[header] = row[i];
     });
     return record;
   });
@@ -669,8 +1084,7 @@ function generateClassCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   for (let i = 0; i < 6; i++) {
-    const idx = Math.floor(Math.random() * chars.length);
-    code += chars[idx];
+    code += chars[Math.floor(Math.random() * chars.length)];
   }
   return code;
 }
@@ -679,36 +1093,29 @@ function calculateAge(isoDate) {
   const birth = new Date(isoDate);
   const today = new Date();
   let age = today.getFullYear() - birth.getFullYear();
-  const monthDiff = today.getMonth() - birth.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-    age--;
-  }
+  const md = today.getMonth() - birth.getMonth();
+  if (md < 0 || (md === 0 && today.getDate() < birth.getDate())) age--;
   return age;
 }
 
 function findStandardMatch(standards, testType, gender, age, value) {
+  const g = normalizeGender(gender);
   const candidates = standards.filter(
     (row) =>
       row.testType === testType &&
-      row.gender === gender &&
+      normalizeGender(row.gender) === g &&
       age >= row.ageMin &&
       age <= row.ageMax,
   );
   for (let i = 0; i < candidates.length; i++) {
     const row = candidates[i];
     if (row.comparison === "threshold") {
-      if (row.minValue !== null && row.maxValue === null && value >= row.minValue) {
-        return row;
-      }
-      if (row.maxValue !== null && row.minValue === null && value <= row.maxValue) {
-        return row;
-      }
+      if (row.minValue !== null && row.maxValue === null && value >= row.minValue) return row;
+      if (row.maxValue !== null && row.minValue === null && value <= row.maxValue) return row;
     } else {
       const min = row.minValue !== null ? row.minValue : -Infinity;
       const max = row.maxValue !== null ? row.maxValue : Infinity;
-      if (value >= min && value <= max) {
-        return row;
-      }
+      if (value >= min && value <= max) return row;
     }
   }
   return null;
@@ -729,15 +1136,13 @@ function initializeStandards() {
       rows.push([
         generateId(),
         entry.testType,
-        entry.gender,
+        entry.gender, // already normalized 'male'|'female'
         entry.ageMin,
         entry.ageMax,
         band.category,
-        band.min === null || band.min === undefined ? "" : band.min,
-        band.max === null || band.max === undefined ? "" : band.max,
-        band.min !== null && band.min !== undefined && band.max !== null && band.max !== undefined
-          ? "range"
-          : "threshold",
+        band.min == null ? "" : band.min,
+        band.max == null ? "" : band.max,
+        band.min != null && band.max != null ? "range" : "threshold",
       ]);
     });
   });
@@ -748,69 +1153,70 @@ function initializeStandards() {
 }
 
 /**
- * Standards dataset transcribed from the Department of Physical Education PDF.
- * Values are inclusive. Null min/max denotes unbounded (<= or >=).
+ * Standards dataset (cleaned; gender normalized to 'male'/'female')
+ * Values inclusive; null min/max means unbounded one-side threshold.
  */
 const STANDARD_DATA = [
-  // BMI – หญิง
-  createBands("bmi", "หญิง", 19, 24, [
+  // ===================== BMI – Female =====================
+  createBands("bmi", "female", 19, 24, [
     { category: "อ้วน", min: 28.64, max: null },
     { category: "ท้วม", min: 23.9, max: 28.63 },
     { category: "สมส่วน", min: 19.16, max: 23.89 },
     { category: "ผอม", min: 13.6, max: 19.15 },
     { category: "ผอมมาก", min: null, max: 13.59 },
   ]),
-  createBands("bmi", "หญิง", 25, 29, [
+  createBands("bmi", "female", 25, 29, [
     { category: "อ้วน", min: 31.92, max: null },
     { category: "ท้วม", min: 26.54, max: 31.91 },
     { category: "สมส่วน", min: 21.2, max: 26.53 },
     { category: "ผอม", min: 13.68, max: 21.19 },
     { category: "ผอมมาก", min: null, max: 13.67 },
   ]),
-  createBands("bmi", "หญิง", 30, 34, [
+  createBands("bmi", "female", 30, 34, [
     { category: "อ้วน", min: 32.19, max: null },
     { category: "ท้วม", min: 26.64, max: 32.18 },
     { category: "สมส่วน", min: 21.09, max: 26.63 },
     { category: "ผอม", min: 13.72, max: 21.08 },
     { category: "ผอมมาก", min: null, max: 13.71 },
   ]),
-  createBands("bmi", "หญิง", 35, 39, [
+  createBands("bmi", "female", 35, 39, [
     { category: "อ้วน", min: 32.85, max: null },
     { category: "ท้วม", min: 26.85, max: 32.84 },
     { category: "สมส่วน", min: 20.82, max: 26.84 },
     { category: "ผอม", min: 14.23, max: 20.81 },
     { category: "ผอมมาก", min: null, max: 14.22 },
   ]),
-  createBands("bmi", "หญิง", 40, 44, [
+  createBands("bmi", "female", 40, 44, [
     { category: "อ้วน", min: 31.94, max: null },
     { category: "ท้วม", min: 26.6, max: 31.93 },
     { category: "สมส่วน", min: 21.31, max: 26.59 },
     { category: "ผอม", min: 14.37, max: 21.3 },
     { category: "ผอมมาก", min: null, max: 14.36 },
   ]),
-  createBands("bmi", "หญิง", 45, 49, [
+  createBands("bmi", "female", 45, 49, [
     { category: "อ้วน", min: 31.65, max: null },
     { category: "ท้วม", min: 26.2, max: 31.64 },
     { category: "สมส่วน", min: 20.41, max: 26.19 },
     { category: "ผอม", min: 14.52, max: 20.4 },
     { category: "ผอมมาก", min: null, max: 14.51 },
   ]),
-  createBands("bmi", "หญิง", 50, 54, [
+  createBands("bmi", "female", 50, 54, [
     { category: "อ้วน", min: 31.49, max: null },
     { category: "ท้วม", min: 26.96, max: 31.48 },
     { category: "สมส่วน", min: 22.52, max: 26.95 },
     { category: "ผอม", min: 14.89, max: 22.51 },
     { category: "ผอมมาก", min: null, max: 14.88 },
   ]),
-  createBands("bmi", "หญิง", 55, 59, [
+  createBands("bmi", "female", 55, 59, [
     { category: "อ้วน", min: 31.23, max: null },
     { category: "ท้วม", min: 26.81, max: 31.22 },
     { category: "สมส่วน", min: 21.84, max: 26.8 },
     { category: "ผอม", min: 14.99, max: 21.83 },
     { category: "ผอมมาก", min: null, max: 14.98 },
   ]),
-  // BMI – ชาย
-  createBands("bmi", "ชาย", 19, 24, [
+
+  // ===================== BMI – Male =====================
+  createBands("bmi", "male", 19, 24, [
     { category: "อ้วน", min: 29.42, max: null },
     { category: "ท้วม", min: 24.85, max: 29.41 },
     { category: "สมส่วน", min: 20.26, max: 24.84 },
@@ -866,64 +1272,66 @@ const STANDARD_DATA = [
     { category: "ผอม", min: 14.75, max: 21.33 },
     { category: "ผอมมาก", min: null, max: 14.74 },
   ]),
-  // Sit and Reach – Female
-  createBands("sit_and_reach", "˭ԧ", 19, 24, [
+
+  // ===================== Sit and Reach – Female =====================
+  createBands("sit_and_reach", "female", 19, 24, [
     { category: "ดีมาก", min: 27, max: null },
     { category: "ดี", min: 20, max: 26 },
     { category: "ปานกลาง", min: 13, max: 19 },
     { category: "ต่ำ", min: 5, max: 12 },
     { category: "ต่ำมาก", min: null, max: 4 },
   ]),
-  createBands("sit_and_reach", "˭ԧ", 25, 29, [
+  createBands("sit_and_reach", "female", 25, 29, [
     { category: "ดีมาก", min: 26, max: null },
     { category: "ดี", min: 19, max: 25 },
     { category: "ปานกลาง", min: 12, max: 18 },
     { category: "ต่ำ", min: 4, max: 11 },
     { category: "ต่ำมาก", min: null, max: 3 },
   ]),
-  createBands("sit_and_reach", "˭ԧ", 30, 34, [
+  createBands("sit_and_reach", "female", 30, 34, [
     { category: "ดีมาก", min: 23, max: null },
     { category: "ดี", min: 17, max: 22 },
     { category: "ปานกลาง", min: 10, max: 16 },
     { category: "ต่ำ", min: 3, max: 9 },
     { category: "ต่ำมาก", min: null, max: 2 },
   ]),
-  createBands("sit_and_reach", "˭ԧ", 35, 39, [
+  createBands("sit_and_reach", "female", 35, 39, [
     { category: "ดีมาก", min: 22, max: null },
     { category: "ดี", min: 15, max: 21 },
     { category: "ปานกลาง", min: 8, max: 14 },
     { category: "ต่ำ", min: 1, max: 7 },
     { category: "ต่ำมาก", min: null, max: 0 },
   ]),
-  createBands("sit_and_reach", "˭ԧ", 40, 44, [
+  createBands("sit_and_reach", "female", 40, 44, [
     { category: "ดีมาก", min: 21, max: null },
     { category: "ดี", min: 14, max: 20 },
     { category: "ปานกลาง", min: 6, max: 13 },
     { category: "ต่ำ", min: -1, max: 5 },
     { category: "ต่ำมาก", min: null, max: -2 },
   ]),
-  createBands("sit_and_reach", "˭ԧ", 45, 49, [
+  createBands("sit_and_reach", "female", 45, 49, [
     { category: "ดีมาก", min: 20, max: null },
     { category: "ดี", min: 13, max: 19 },
     { category: "ปานกลาง", min: 6, max: 12 },
     { category: "ต่ำ", min: -1, max: 5 },
     { category: "ต่ำมาก", min: null, max: -2 },
   ]),
-  createBands("sit_and_reach", "˭ԧ", 50, 54, [
+  createBands("sit_and_reach", "female", 50, 54, [
     { category: "ดีมาก", min: 18, max: null },
     { category: "ดี", min: 11, max: 17 },
     { category: "ปานกลาง", min: 4, max: 10 },
     { category: "ต่ำ", min: -2, max: 3 },
     { category: "ต่ำมาก", min: null, max: -3 },
   ]),
-  createBands("sit_and_reach", "˭ԧ", 55, 59, [
+  createBands("sit_and_reach", "female", 55, 59, [
     { category: "ดีมาก", min: 18, max: null },
     { category: "ดี", min: 11, max: 17 },
     { category: "ปานกลาง", min: 4, max: 10 },
     { category: "ต่ำ", min: -3, max: 3 },
     { category: "ต่ำมาก", min: null, max: -4 },
   ]),
-  // Sit and Reach – Male
+
+  // ===================== Sit and Reach – Male =====================
   createBands("sit_and_reach", "male", 19, 24, [
     { category: "ดีมาก", min: 24, max: null },
     { category: "ดี", min: 17, max: 23 },
@@ -980,7 +1388,8 @@ const STANDARD_DATA = [
     { category: "ต่ำ", min: -5, max: 1 },
     { category: "ต่ำมาก", min: null, max: -6 },
   ]),
-  // Hand Grip Strength – Male
+
+  // ===================== Hand Grip Strength – Male =====================
   createBands("hand_grip", "male", 19, 24, [
     { category: "ดีมาก", min: 0.8, max: null },
     { category: "ดี", min: 0.7, max: 0.79 },
@@ -1037,64 +1446,66 @@ const STANDARD_DATA = [
     { category: "ต่ำ", min: 0.35, max: 0.46 },
     { category: "ต่ำมาก", min: null, max: 0.34 },
   ]),
-  // Hand Grip Strength – Female
-  createBands("hand_grip", "˭ԧ", 19, 24, [
+
+  // ===================== Hand Grip Strength – Female =====================
+  createBands("hand_grip", "female", 19, 24, [
     { category: "ดีมาก", min: 0.64, max: null },
     { category: "ดี", min: 0.56, max: 0.63 },
     { category: "ปานกลาง", min: 0.49, max: 0.55 },
     { category: "ต่ำ", min: 0.41, max: 0.48 },
     { category: "ต่ำมาก", min: null, max: 0.4 },
   ]),
-  createBands("hand_grip", "˭ԧ", 25, 29, [
+  createBands("hand_grip", "female", 25, 29, [
     { category: "ดีมาก", min: 0.68, max: null },
     { category: "ดี", min: 0.59, max: 0.67 },
     { category: "ปานกลาง", min: 0.5, max: 0.58 },
     { category: "ต่ำ", min: 0.41, max: 0.49 },
     { category: "ต่ำมาก", min: null, max: 0.4 },
   ]),
-  createBands("hand_grip", "˭ԧ", 30, 34, [
+  createBands("hand_grip", "female", 30, 34, [
     { category: "ดีมาก", min: 0.69, max: null },
     { category: "ดี", min: 0.63, max: 0.68 },
     { category: "ปานกลาง", min: 0.53, max: 0.62 },
     { category: "ต่ำ", min: 0.43, max: 0.52 },
     { category: "ต่ำมาก", min: null, max: 0.42 },
   ]),
-  createBands("hand_grip", "˭ԧ", 35, 39, [
+  createBands("hand_grip", "female", 35, 39, [
     { category: "ดีมาก", min: 0.63, max: null },
     { category: "ดี", min: 0.55, max: 0.62 },
     { category: "ปานกลาง", min: 0.46, max: 0.54 },
     { category: "ต่ำ", min: 0.38, max: 0.45 },
     { category: "ต่ำมาก", min: null, max: 0.37 },
   ]),
-  createBands("hand_grip", "˭ԧ", 40, 44, [
+  createBands("hand_grip", "female", 40, 44, [
     { category: "ดีมาก", min: 0.62, max: null },
     { category: "ดี", min: 0.54, max: 0.61 },
     { category: "ปานกลาง", min: 0.45, max: 0.53 },
     { category: "ต่ำ", min: 0.37, max: 0.44 },
     { category: "ต่ำมาก", min: null, max: 0.36 },
   ]),
-  createBands("hand_grip", "˭ԧ", 45, 49, [
+  createBands("hand_grip", "female", 45, 49, [
     { category: "ดีมาก", min: 0.61, max: null },
     { category: "ดี", min: 0.53, max: 0.6 },
     { category: "ปานกลาง", min: 0.44, max: 0.52 },
     { category: "ต่ำ", min: 0.36, max: 0.43 },
     { category: "ต่ำมาก", min: null, max: 0.35 },
   ]),
-  createBands("hand_grip", "˭ԧ", 50, 54, [
+  createBands("hand_grip", "female", 50, 54, [
     { category: "ดีมาก", min: 0.54, max: null },
     { category: "ดี", min: 0.47, max: 0.53 },
     { category: "ปานกลาง", min: 0.4, max: 0.46 },
     { category: "ต่ำ", min: 0.33, max: 0.39 },
     { category: "ต่ำมาก", min: null, max: 0.32 },
   ]),
-  createBands("hand_grip", "˭ԧ", 55, 59, [
+  createBands("hand_grip", "female", 55, 59, [
     { category: "ดีมาก", min: 0.52, max: null },
     { category: "ดี", min: 0.46, max: 0.51 },
     { category: "ปานกลาง", min: 0.39, max: 0.45 },
     { category: "ต่ำ", min: 0.31, max: 0.38 },
     { category: "ต่ำมาก", min: null, max: 0.3 },
   ]),
-  // Chair Stand – Male
+
+  // ===================== Chair Stand – Male =====================
   createBands("chair_stand", "male", 19, 24, [
     { category: "ดีมาก", min: 54, max: null },
     { category: "ดี", min: 46, max: 53 },
@@ -1151,176 +1562,179 @@ const STANDARD_DATA = [
     { category: "ต่ำ", min: 19, max: 25 },
     { category: "ต่ำมาก", min: null, max: 18 },
   ]),
-  // Chair Stand � Female
-  createBands("chair_stand", "˭ԧ", 19, 24, [
-    { category: "���ҡ", min: 49, max: null },
-    { category: "��", min: 41, max: 48 },
-    { category: "�ҹ��ҧ", min: 33, max: 40 },
-    { category: "���", min: 25, max: 32 },
-    { category: "����ҡ", min: null, max: 24 },
+
+  // ===================== Chair Stand – Female =====================
+  createBands("chair_stand", "female", 19, 24, [
+    { category: "ดีมาก", min: 49, max: null },
+    { category: "ดี", min: 41, max: 48 },
+    { category: "ปานกลาง", min: 33, max: 40 },
+    { category: "ต่ำ", min: 25, max: 32 },
+    { category: "ต่ำมาก", min: null, max: 24 },
   ]),
-  createBands("chair_stand", "˭ԧ", 25, 29, [
-    { category: "���ҡ", min: 46, max: null },
-    { category: "��", min: 39, max: 45 },
-    { category: "�ҹ��ҧ", min: 31, max: 38 },
-    { category: "���", min: 24, max: 30 },
-    { category: "����ҡ", min: null, max: 23 },
+  createBands("chair_stand", "female", 25, 29, [
+    { category: "ดีมาก", min: 46, max: null },
+    { category: "ดี", min: 39, max: 45 },
+    { category: "ปานกลาง", min: 31, max: 38 },
+    { category: "ต่ำ", min: 24, max: 30 },
+    { category: "ต่ำมาก", min: null, max: 23 },
   ]),
-  createBands("chair_stand", "˭ԧ", 30, 34, [
-    { category: "���ҡ", min: 45, max: null },
-    { category: "��", min: 38, max: 44 },
-    { category: "�ҹ��ҧ", min: 30, max: 37 },
-    { category: "���", min: 23, max: 29 },
-    { category: "����ҡ", min: null, max: 22 },
+  createBands("chair_stand", "female", 30, 34, [
+    { category: "ดีมาก", min: 45, max: null },
+    { category: "ดี", min: 38, max: 44 },
+    { category: "ปานกลาง", min: 30, max: 37 },
+    { category: "ต่ำ", min: 23, max: 29 },
+    { category: "ต่ำมาก", min: null, max: 22 },
   ]),
-  createBands("chair_stand", "˭ԧ", 35, 39, [
-    { category: "���ҡ", min: 43, max: null },
-    { category: "��", min: 36, max: 42 },
-    { category: "�ҹ��ҧ", min: 29, max: 35 },
-    { category: "���", min: 22, max: 28 },
-    { category: "����ҡ", min: null, max: 21 },
+  createBands("chair_stand", "female", 35, 39, [
+    { category: "ดีมาก", min: 43, max: null },
+    { category: "ดี", min: 36, max: 42 },
+    { category: "ปานกลาง", min: 29, max: 35 },
+    { category: "ต่ำ", min: 22, max: 28 },
+    { category: "ต่ำมาก", min: null, max: 21 },
   ]),
-  createBands("chair_stand", "˭ԧ", 40, 44, [
-    { category: "���ҡ", min: 41, max: null },
-    { category: "��", min: 34, max: 40 },
-    { category: "�ҹ��ҧ", min: 27, max: 33 },
-    { category: "���", min: 21, max: 26 },
-    { category: "����ҡ", min: null, max: 20 },
+  createBands("chair_stand", "female", 40, 44, [
+    { category: "ดีมาก", min: 41, max: null },
+    { category: "ดี", min: 34, max: 40 },
+    { category: "ปานกลาง", min: 27, max: 33 },
+    { category: "ต่ำ", min: 21, max: 26 },
+    { category: "ต่ำมาก", min: null, max: 20 },
   ]),
-  createBands("chair_stand", "˭ԧ", 45, 49, [
-    { category: "���ҡ", min: 36, max: null },
-    { category: "��", min: 29, max: 35 },
-    { category: "�ҹ��ҧ", min: 23, max: 28 },
-    { category: "���", min: 17, max: 22 },
-    { category: "����ҡ", min: null, max: 16 },
+  createBands("chair_stand", "female", 45, 49, [
+    { category: "ดีมาก", min: 36, max: null },
+    { category: "ดี", min: 29, max: 35 },
+    { category: "ปานกลาง", min: 23, max: 28 },
+    { category: "ต่ำ", min: 17, max: 22 },
+    { category: "ต่ำมาก", min: null, max: 16 },
   ]),
-  createBands("chair_stand", "˭ԧ", 50, 54, [
-    { category: "���ҡ", min: 31, max: null },
-    { category: "��", min: 25, max: 30 },
-    { category: "�ҹ��ҧ", min: 19, max: 24 },
-    { category: "���", min: 13, max: 18 },
-    { category: "����ҡ", min: null, max: 12 },
+  createBands("chair_stand", "female", 50, 54, [
+    { category: "ดีมาก", min: 31, max: null },
+    { category: "ดี", min: 25, max: 30 },
+    { category: "ปานกลาง", min: 19, max: 24 },
+    { category: "ต่ำ", min: 13, max: 18 },
+    { category: "ต่ำมาก", min: null, max: 12 },
   ]),
-  createBands("chair_stand", "˭ԧ", 55, 59, [
-    { category: "���ҡ", min: 30, max: null },
-    { category: "��", min: 24, max: 29 },
-    { category: "�ҹ��ҧ", min: 18, max: 23 },
-    { category: "���", min: 12, max: 17 },
-    { category: "����ҡ", min: null, max: 11 },
+  createBands("chair_stand", "female", 55, 59, [
+    { category: "ดีมาก", min: 30, max: null },
+    { category: "ดี", min: 24, max: 29 },
+    { category: "ปานกลาง", min: 18, max: 23 },
+    { category: "ต่ำ", min: 12, max: 17 },
+    { category: "ต่ำมาก", min: null, max: 11 },
   ]),
-  // Step Up and Down � Male
+
+  // ===================== Step Up and Down – Male =====================
   createBands("step_up", "male", 19, 24, [
-    { category: "���ҡ", min: 187, max: null },
-    { category: "��", min: 164, max: 186 },
-    { category: "�ҹ��ҧ", min: 141, max: 163 },
-    { category: "���", min: 118, max: 140 },
-    { category: "����ҡ", min: null, max: 117 },
+    { category: "ดีมาก", min: 187, max: null },
+    { category: "ดี", min: 164, max: 186 },
+    { category: "ปานกลาง", min: 141, max: 163 },
+    { category: "ต่ำ", min: 118, max: 140 },
+    { category: "ต่ำมาก", min: null, max: 117 },
   ]),
   createBands("step_up", "male", 25, 29, [
-    { category: "���ҡ", min: 184, max: null },
-    { category: "��", min: 161, max: 183 },
-    { category: "�ҹ��ҧ", min: 138, max: 160 },
-    { category: "���", min: 114, max: 137 },
-    { category: "����ҡ", min: null, max: 113 },
+    { category: "ดีมาก", min: 184, max: null },
+    { category: "ดี", min: 161, max: 183 },
+    { category: "ปานกลาง", min: 138, max: 160 },
+    { category: "ต่ำ", min: 114, max: 137 },
+    { category: "ต่ำมาก", min: null, max: 113 },
   ]),
   createBands("step_up", "male", 30, 34, [
-    { category: "���ҡ", min: 181, max: null },
-    { category: "��", min: 158, max: 180 },
-    { category: "�ҹ��ҧ", min: 134, max: 157 },
-    { category: "���", min: 111, max: 133 },
-    { category: "����ҡ", min: null, max: 110 },
+    { category: "ดีมาก", min: 181, max: null },
+    { category: "ดี", min: 158, max: 180 },
+    { category: "ปานกลาง", min: 134, max: 157 },
+    { category: "ต่ำ", min: 111, max: 133 },
+    { category: "ต่ำมาก", min: null, max: 110 },
   ]),
   createBands("step_up", "male", 35, 39, [
-    { category: "���ҡ", min: 179, max: null },
-    { category: "��", min: 155, max: 178 },
-    { category: "�ҹ��ҧ", min: 132, max: 154 },
-    { category: "���", min: 108, max: 131 },
-    { category: "����ҡ", min: null, max: 107 },
+    { category: "ดีมาก", min: 179, max: null },
+    { category: "ดี", min: 155, max: 178 },
+    { category: "ปานกลาง", min: 132, max: 154 },
+    { category: "ต่ำ", min: 108, max: 131 },
+    { category: "ต่ำมาก", min: null, max: 107 },
   ]),
   createBands("step_up", "male", 40, 44, [
-    { category: "���ҡ", min: 179, max: null },
-    { category: "��", min: 153, max: 178 },
-    { category: "�ҹ��ҧ", min: 128, max: 152 },
-    { category: "���", min: 102, max: 127 },
-    { category: "����ҡ", min: null, max: 101 },
+    { category: "ดีมาก", min: 179, max: null },
+    { category: "ดี", min: 153, max: 178 },
+    { category: "ปานกลาง", min: 128, max: 152 },
+    { category: "ต่ำ", min: 102, max: 127 },
+    { category: "ต่ำมาก", min: null, max: 101 },
   ]),
   createBands("step_up", "male", 45, 49, [
-    { category: "���ҡ", min: 177, max: null },
-    { category: "��", min: 152, max: 176 },
-    { category: "�ҹ��ҧ", min: 127, max: 151 },
-    { category: "���", min: 101, max: 126 },
-    { category: "����ҡ", min: null, max: 100 },
+    { category: "ดีมาก", min: 177, max: null },
+    { category: "ดี", min: 152, max: 176 },
+    { category: "ปานกลาง", min: 127, max: 151 },
+    { category: "ต่ำ", min: 101, max: 126 },
+    { category: "ต่ำมาก", min: null, max: 100 },
   ]),
   createBands("step_up", "male", 50, 54, [
-    { category: "���ҡ", min: 175, max: null },
-    { category: "��", min: 150, max: 174 },
-    { category: "�ҹ��ҧ", min: 125, max: 149 },
-    { category: "���", min: 100, max: 124 },
-    { category: "����ҡ", min: null, max: 99 },
+    { category: "ดีมาก", min: 175, max: null },
+    { category: "ดี", min: 150, max: 174 },
+    { category: "ปานกลาง", min: 125, max: 149 },
+    { category: "ต่ำ", min: 100, max: 124 },
+    { category: "ต่ำมาก", min: null, max: 99 },
   ]),
   createBands("step_up", "male", 55, 59, [
-    { category: "���ҡ", min: 174, max: null },
-    { category: "��", min: 149, max: 173 },
-    { category: "�ҹ��ҧ", min: 123, max: 148 },
-    { category: "���", min: 97, max: 122 },
-    { category: "����ҡ", min: null, max: 96 },
+    { category: "ดีมาก", min: 174, max: null },
+    { category: "ดี", min: 149, max: 173 },
+    { category: "ปานกลาง", min: 123, max: 148 },
+    { category: "ต่ำ", min: 97, max: 122 },
+    { category: "ต่ำมาก", min: null, max: 96 },
   ]),
-  // Step Up and Down � Female
-  createBands("step_up", "˭ԧ", 19, 24, [
-    { category: "���ҡ", min: 178, max: null },
-    { category: "��", min: 155, max: 177 },
-    { category: "�ҹ��ҧ", min: 133, max: 154 },
-    { category: "���", min: 110, max: 132 },
-    { category: "����ҡ", min: null, max: 109 },
+
+  // ===================== Step Up and Down – Female =====================
+  createBands("step_up", "female", 19, 24, [
+    { category: "ดีมาก", min: 178, max: null },
+    { category: "ดี", min: 155, max: 177 },
+    { category: "ปานกลาง", min: 133, max: 154 },
+    { category: "ต่ำ", min: 110, max: 132 },
+    { category: "ต่ำมาก", min: null, max: 109 },
   ]),
-  createBands("step_up", "˭ԧ", 25, 29, [
-    { category: "���ҡ", min: 177, max: null },
-    { category: "��", min: 153, max: 176 },
-    { category: "�ҹ��ҧ", min: 129, max: 152 },
-    { category: "���", min: 105, max: 128 },
-    { category: "����ҡ", min: null, max: 104 },
+  createBands("step_up", "female", 25, 29, [
+    { category: "ดีมาก", min: 177, max: null },
+    { category: "ดี", min: 153, max: 176 },
+    { category: "ปานกลาง", min: 129, max: 152 },
+    { category: "ต่ำ", min: 105, max: 128 },
+    { category: "ต่ำมาก", min: null, max: 104 },
   ]),
-  createBands("step_up", "˭ԧ", 30, 34, [
-    { category: "���ҡ", min: 176, max: null },
-    { category: "��", min: 150, max: 175 },
-    { category: "�ҹ��ҧ", min: 124, max: 149 },
-    { category: "���", min: 98, max: 123 },
-    { category: "����ҡ", min: null, max: 97 },
+  createBands("step_up", "female", 30, 34, [
+    { category: "ดีมาก", min: 176, max: null },
+    { category: "ดี", min: 150, max: 175 },
+    { category: "ปานกลาง", min: 124, max: 149 },
+    { category: "ต่ำ", min: 98, max: 123 },
+    { category: "ต่ำมาก", min: null, max: 97 },
   ]),
-  createBands("step_up", "˭ԧ", 35, 39, [
-    { category: "���ҡ", min: 173, max: null },
-    { category: "��", min: 148, max: 172 },
-    { category: "�ҹ��ҧ", min: 123, max: 147 },
-    { category: "���", min: 98, max: 122 },
-    { category: "����ҡ", min: null, max: 97 },
+  createBands("step_up", "female", 35, 39, [
+    { category: "ดีมาก", min: 173, max: null },
+    { category: "ดี", min: 148, max: 172 },
+    { category: "ปานกลาง", min: 123, max: 147 },
+    { category: "ต่ำ", min: 98, max: 122 },
+    { category: "ต่ำมาก", min: null, max: 97 },
   ]),
-  createBands("step_up", "˭ԧ", 40, 44, [
-    { category: "���ҡ", min: 171, max: null },
-    { category: "��", min: 147, max: 170 },
-    { category: "�ҹ��ҧ", min: 122, max: 146 },
-    { category: "���", min: 97, max: 121 },
-    { category: "����ҡ", min: null, max: 96 },
+  createBands("step_up", "female", 40, 44, [
+    { category: "ดีมาก", min: 171, max: null },
+    { category: "ดี", min: 147, max: 170 },
+    { category: "ปานกลาง", min: 122, max: 146 },
+    { category: "ต่ำ", min: 97, max: 121 },
+    { category: "ต่ำมาก", min: null, max: 96 },
   ]),
-  createBands("step_up", "˭ԧ", 45, 49, [
-    { category: "���ҡ", min: 171, max: null },
-    { category: "��", min: 145, max: 170 },
-    { category: "�ҹ��ҧ", min: 119, max: 144 },
-    { category: "���", min: 94, max: 118 },
-    { category: "����ҡ", min: null, max: 93 },
+  createBands("step_up", "female", 45, 49, [
+    { category: "ดีมาก", min: 171, max: null },
+    { category: "ดี", min: 145, max: 170 },
+    { category: "ปานกลาง", min: 119, max: 144 },
+    { category: "ต่ำ", min: 94, max: 118 },
+    { category: "ต่ำมาก", min: null, max: 93 },
   ]),
-  createBands("step_up", "˭ԧ", 50, 54, [
-    { category: "���ҡ", min: 170, max: null },
-    { category: "��", min: 143, max: 169 },
-    { category: "�ҹ��ҧ", min: 115, max: 142 },
-    { category: "���", min: 88, max: 114 },
-    { category: "����ҡ", min: null, max: 87 },
+  createBands("step_up", "female", 50, 54, [
+    { category: "ดีมาก", min: 170, max: null },
+    { category: "ดี", min: 143, max: 169 },
+    { category: "ปานกลาง", min: 115, max: 142 },
+    { category: "ต่ำ", min: 88, max: 114 },
+    { category: "ต่ำมาก", min: null, max: 87 },
   ]),
-  createBands("step_up", "˭ԧ", 55, 59, [
-    { category: "���ҡ", min: 164, max: null },
-    { category: "��", min: 138, max: 163 },
-    { category: "�ҹ��ҧ", min: 111, max: 137 },
-    { category: "���", min: 84, max: 110 },
-    { category: "����ҡ", min: null, max: 83 },
+  createBands("step_up", "female", 55, 59, [
+    { category: "ดีมาก", min: 164, max: null },
+    { category: "ดี", min: 138, max: 163 },
+    { category: "ปานกลาง", min: 111, max: 137 },
+    { category: "ต่ำ", min: 84, max: 110 },
+    { category: "ต่ำมาก", min: null, max: 83 },
   ]),
 ];
 
