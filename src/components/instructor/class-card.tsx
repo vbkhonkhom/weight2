@@ -5,21 +5,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Users, Copy, Eye, Download, Upload } from 'lucide-react';
+import type { ClassSummary, TestType } from '@/lib/types';
 
 interface ClassCardProps {
-  classData: {
-    id: string;
-    className: string;
-    classCode: string;
-    studentCount: number;
-    latestAverages: Record<string, number>;
-  };
+  classData: ClassSummary;
   onViewDetails: (classId: string) => void;
   onExportData: (classId: string) => void;
   onImportStudents?: (classId: string) => void;
 }
 
-const testNames = {
+const testNames: Record<TestType, string> = {
   bmi: 'BMI',
   sit_and_reach: 'นั่งงอตัว',
   hand_grip: 'แรงบีบมือ',
@@ -31,10 +26,9 @@ export function ClassCard({ classData, onViewDetails, onExportData, onImportStud
   const copyClassCode = async () => {
     try {
       await navigator.clipboard.writeText(classData.classCode);
-      // toast.success('คัดลอกรหัสชั้นเรียนแล้ว');
       alert('คัดลอกรหัสชั้นเรียนแล้ว');
-    } catch (error) {
-      // toast.error('ไม่สามารถคัดลอกได้');
+    } catch (copyError) {
+      console.error('Unable to copy class code', copyError);
       alert('ไม่สามารถคัดลอกได้');
     }
   };
@@ -86,7 +80,7 @@ export function ClassCard({ classData, onViewDetails, onExportData, onImportStud
         <div className="space-y-2">
           <h4 className="text-sm font-medium text-gray-700">ค่าเฉลี่ยการทดสอบล่าสุด</h4>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {Object.entries(testNames).map(([key, name]) => {
+            {(Object.entries(testNames) as Array<[TestType, string]>).map(([key, name]) => {
               const value = classData.latestAverages[key];
               return (
                 <div

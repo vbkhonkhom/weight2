@@ -7,6 +7,46 @@ export type TestType =
   | "chair_stand"
   | "step_up";
 
+export type BodyMeasurementPhase = "before" | "after";
+
+export interface BodyMeasurements {
+  phase: BodyMeasurementPhase;
+  recordedAt: string | null;
+  muscularStrength?: number | null;
+  muscularEndurance?: number | null;
+  flexibility?: number | null;
+  bmi?: number | null;
+  cardioRespiratoryEndurance?: number | null;
+  weight?: number | null;
+  height?: number | null;
+  pulse?: number | null;
+  neck?: number | null;
+  shoulderLeft?: number | null;
+  shoulderRight?: number | null;
+  upperArmLeft?: number | null;
+  upperArmRight?: number | null;
+  wristLeft?: number | null;
+  wristRight?: number | null;
+  chest?: number | null;
+  abdomen?: number | null;
+  waist?: number | null;
+  hip?: number | null;
+  thighLeft?: number | null;
+  thighRight?: number | null;
+  calfLeft?: number | null;
+  calfRight?: number | null;
+  ankleLeft?: number | null;
+  ankleRight?: number | null;
+  notes?: string | null;
+}
+
+export type BodyMeasurementValueMap = Omit<BodyMeasurements, "phase" | "recordedAt">;
+
+export interface BodyMeasurementResponse {
+  before: BodyMeasurements | null;
+  after: BodyMeasurements | null;
+}
+
 export type EvaluationCategory = string;
 
 export interface User {
@@ -30,6 +70,35 @@ export interface ClassSummary {
   latestAverages: Partial<Record<TestType, number>>;
 }
 
+export type PerformanceLevel =
+  | "excellent"
+  | "good"
+  | "average"
+  | "needs_improvement";
+
+export interface ClassStudentResults {
+  bmi: number;
+  bodyFat: number;
+  muscleMass: number;
+  overallScore: number;
+  lastTestDate: string | null;
+}
+
+export interface ClassStudent {
+  id: string;
+  fullName: string;
+  email: string;
+  age: number;
+  gender: "male" | "female";
+  latestBMI: number | null;
+  testResults: ClassStudentResults | null;
+  performanceLevel: PerformanceLevel;
+}
+
+export interface ClassStudentsResponse {
+  students: ClassStudent[];
+}
+
 export interface TestResult {
   id: string;
   userId: string;
@@ -51,6 +120,32 @@ export interface StandardRow {
   minValue: number | null;
   maxValue: number | null;
   comparison: "range" | "threshold";
+}
+
+export interface StandardPayload {
+  id?: string;
+  testType: TestType;
+  gender: "male" | "female";
+  ageMin: number;
+  ageMax: number;
+  category: EvaluationCategory;
+  minValue: number | null;
+  maxValue: number | null;
+  comparison: "range" | "threshold";
+}
+
+export interface ImportStudentPayload {
+  studentId: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  gender?: "male" | "female";
+  birthdate?: string;
+}
+
+export interface ImportStudentsRequest {
+  classId: string;
+  students: ImportStudentPayload[];
 }
 
 export interface SessionPayload {

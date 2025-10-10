@@ -47,7 +47,7 @@ npm install
 2. สร้าง Apps Script จากโค้ดใน `apps-script/main.gs`
 3. รันสคริปต์สร้าง API Keys:
    ```bash
-   node generate-keys.js
+   node generate-keys.mjs
    ```
 4. ตั้งค่า Script Properties ใน Apps Script
 5. Deploy เป็น Web App

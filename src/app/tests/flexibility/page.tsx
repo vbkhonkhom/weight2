@@ -4,32 +4,51 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { TestForm } from "@/components/forms/test-form";
+
+const INSTRUCTIONS = [
+  "อบอุ่นร่างกายและยืดกล้ามเนื้อก่อนทดสอบอย่างน้อย 5 นาที",
+  "นั่งเหยียดขาให้ตรง เท้าชิดกันและฝ่าเท้าติดกับกล่องวัด",
+  "ค่อย ๆ โน้มตัวไปข้างหน้าจนสุดและค้างไว้ 2 วินาที ก่อนอ่านค่าที่ได้",
+  "บันทึกค่าที่วัดได้เป็นหน่วยเซนติเมตร (รับค่าลบได้หากเอื้อมไม่ถึงพื้นฐาน)"
+];
 
 export default function FlexibilityTestPage() {
   const router = useRouter();
 
   return (
-    <AppShell 
-      title="ทดสอบความยืดหยุ่น" 
-      description="ทดสอบ Sit and Reach เพื่อวัดความยืดหยุ่นของกล้ามเนื้อหลังและขาหลัง"
+    <AppShell
+      title="ทดสอบความยืดหยุ่น"
+      description="ทดสอบ Sit and Reach เพื่อวัดความยืดหยุ่นของกล้ามเนื้อหลังและขาด้านหลัง"
       actions={
         <Button variant="secondary" onClick={() => router.back()}>
           กลับ
         </Button>
       }
     >
-      <div className="max-w-2xl mx-auto">
-        <Card className="p-8">
-          <div className="text-center text-gray-500">
-            <div className="text-4xl mb-4">🤸</div>
-            <h2 className="text-xl font-semibold mb-2">ทดสอบความยืดหยุ่น</h2>
-            <p className="mb-4">หน้านี้อยู่ระหว่างการพัฒนา</p>
-            <p className="text-sm text-gray-600 mb-6">
-              จะมีการทดสอบ Sit and Reach เพื่อวัดความยืดหยุ่นของร่างกาย
-            </p>
-            <Button onClick={() => router.push('/dashboard')}>
-              กลับสู่หน้าหลัก
-            </Button>
+      <div className="mx-auto max-w-3xl space-y-6">
+        <Card className="p-6">
+          <h2 className="text-lg font-semibold text-primary">ขั้นตอนการเตรียมและวัดผล</h2>
+          <ul className="mt-4 space-y-2 text-sm text-muted">
+            {INSTRUCTIONS.map((item, index) => (
+              <li key={index} className="flex items-start gap-2">
+                <span className="mt-1 text-primary">•</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card className="p-6">
+          <h2 className="text-lg font-semibold text-primary">บันทึกผล Sit and Reach</h2>
+          <p className="mt-2 text-sm text-muted">
+            กรอกระยะทางที่วัดได้เป็นเซนติเมตร ระบบจะบันทึกผลและเปรียบเทียบกับเกณฑ์มาตรฐานให้อัตโนมัติ
+          </p>
+          <div className="mt-6">
+            <TestForm
+              testType="sit_and_reach"
+              onRecorded={() => router.push("/dashboard")}
+            />
           </div>
         </Card>
       </div>

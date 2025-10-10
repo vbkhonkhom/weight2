@@ -4,13 +4,21 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { TestForm } from "@/components/forms/test-form";
+
+const INSTRUCTIONS = [
+  "เตรียมแท่นสูง 30-35 เซนติเมตร และจับเวลา 3 นาที",
+  "ก้าวขึ้นลงด้วยจังหวะคงที่ (ชาย 24 ครั้ง/นาที หญิง 22 ครั้ง/นาที)",
+  "หลังกิจกรรมให้นั่งพักและจับชีพจรภายใน 5-20 วินาที เพื่อตรวจสอบความฟื้นตัว",
+  "บันทึกจำนวนครั้งที่ทำได้ทั้งหมดภายใน 3 นาที"
+];
 
 export default function EnduranceTestPage() {
   const router = useRouter();
 
   return (
-    <AppShell 
-      title="ทดสอบความอดทน" 
+    <AppShell
+      title="ทดสอบความอดทน"
       description="ทดสอบ Step Up เพื่อวัดความอดทนของระบบหัวใจและหลอดเลือด"
       actions={
         <Button variant="secondary" onClick={() => router.back()}>
@@ -18,18 +26,29 @@ export default function EnduranceTestPage() {
         </Button>
       }
     >
-      <div className="max-w-2xl mx-auto">
-        <Card className="p-8">
-          <div className="text-center text-gray-500">
-            <div className="text-4xl mb-4">🏃</div>
-            <h2 className="text-xl font-semibold mb-2">ทดสอบความอดทน</h2>
-            <p className="mb-4">หน้านี้อยู่ระหว่างการพัฒนา</p>
-            <p className="text-sm text-gray-600 mb-6">
-              จะมีการทดสอบ Step Up เพื่อวัดความอดทนของระบบหัวใจและหลอดเลือด
-            </p>
-            <Button onClick={() => router.push('/dashboard')}>
-              กลับสู่หน้าหลัก
-            </Button>
+      <div className="mx-auto max-w-3xl space-y-6">
+        <Card className="p-6">
+          <h2 className="text-lg font-semibold text-primary">ขั้นตอนการเตรียมและวัดผล</h2>
+          <ul className="mt-4 space-y-2 text-sm text-muted">
+            {INSTRUCTIONS.map((step, index) => (
+              <li key={index} className="flex items-start gap-2">
+                <span className="mt-1 text-primary">•</span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card className="p-6">
+          <h2 className="text-lg font-semibold text-primary">บันทึกผล Step Up</h2>
+          <p className="mt-2 text-sm text-muted">
+            กรอกจำนวนครั้งที่สามารถก้าวขึ้นลงได้ในเวลา 3 นาที ระบบจะบันทึกและเปรียบเทียบกับเกณฑ์มาตรฐานทันที
+          </p>
+          <div className="mt-6">
+            <TestForm
+              testType="step_up"
+              onRecorded={() => router.push("/dashboard")}
+            />
           </div>
         </Card>
       </div>

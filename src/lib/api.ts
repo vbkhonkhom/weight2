@@ -1,8 +1,16 @@
 import {
   type ApiResponse,
+  type BodyMeasurementPhase,
+  type BodyMeasurementResponse,
+  type BodyMeasurementValueMap,
+  type BodyMeasurements,
+  type ClassStudentsResponse,
   type InstructorDashboardPayload,
+  type ImportStudentsRequest,
   type SessionPayload,
   type StudentDashboardPayload,
+  type StandardPayload,
+  type StandardRow,
   type TestResult,
   type TestType,
   type User,
@@ -26,17 +34,6 @@ class ApiError extends Error {
     this.name = "ApiError";
   }
 }
-
-const toSearchParams = (query?: FetchArgs["query"]) => {
-  if (!query) return "";
-  const params = new URLSearchParams();
-  Object.entries(query).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) {
-      params.set(key, String(value));
-    }
-  });
-  return params.toString();
-};
 
 const withAction = (action: string) => {
   const params = new URLSearchParams();
@@ -64,7 +61,7 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
     params.set("token", token);
   }
 
-const url = `/api/gas?${params.toString()}`;
+  const url = `/api/gas?${params.toString()}`;
 
   // ส่ง token + body เฉพาะ POST
   const requestBody =
@@ -203,15 +200,35 @@ export const api = {
     });
   },
 
+  async getBodyMeasurements(token: string) {
+    return callApi<BodyMeasurementResponse>({
+      action: "getBodyMeasurements",
+      token,
+    });
+  },
+
+  async recordBodyMeasurements(
+    token: string,
+    phase: BodyMeasurementPhase,
+    measurements: BodyMeasurementValueMap,
+  ) {
+    return callApi<BodyMeasurementResponse>({
+      action: "recordBodyMeasurements",
+      method: "POST",
+      token,
+      body: { phase, measurements },
+    });
+  },
+
   async getClassStudents(token: string, classId: string) {
-    return callApi<{ students: any[] }>({
+    return callApi<ClassStudentsResponse>({
       action: "getClassStudents",
       token,
       query: { classId },
     });
   },
 
-  async createStandard(token: string, standardData: any) {
+  async createStandard(token: string, standardData: StandardPayload) {
     return callApi<{ id: string; success: boolean }>({
       action: "createStandard",
       method: "POST",
@@ -220,7 +237,7 @@ export const api = {
     });
   },
 
-  async updateStandard(token: string, standardData: any) {
+  async updateStandard(token: string, standardData: StandardPayload & { id: string }) {
     return callApi<{ success: boolean }>({
       action: "updateStandard",
       method: "POST",
@@ -238,7 +255,7 @@ export const api = {
     });
   },
 
-  async importStudents(token: string, data: { classId: string; students: any[] }) {
+  async importStudents(token: string, data: ImportStudentsRequest) {
     return callApi<{ success: boolean; imported: number }>({
       action: "importStudents",
       method: "POST",
@@ -264,14 +281,14 @@ export const api = {
   },
 
   async listStandards(token: string) {
-    return callApi<{ standards: StudentDashboardPayload["standards"] }>({
+    return callApi<StandardRow[]>({
       action: "standards",
       token,
     });
   },
 
   // Helper method for easier API calls
-  async post<T>(action: string, body: any, token?: string): Promise<T> {
+  async post<T>(action: string, body: Record<string, unknown>, token?: string): Promise<T> {
     return callApi<T>({
       action,
       method: "POST",
@@ -298,12 +315,8 @@ const mockState = {
   user: null as SessionPayload["user"] | null,
   token: "mock-token",
   results: [] as TestResult[],
+  bodyMeasurements: { before: null, after: null } as BodyMeasurementResponse,
 };
-
-// Helper function to convert Thai gender to English
-function convertThaiGenderToEnglish(thaiGender: string): "male" | "female" {
-  return thaiGender === "ชาย" ? "male" : "female";
-}
 
 const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
   const { action, body } = args;
@@ -354,6 +367,23 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       mockState.results = [newResult, ...mockState.results];
       return { result: newResult, results: mockState.results } as T;
     }
+    case "getBodyMeasurements": {
+      return mockState.bodyMeasurements as T;
+    }
+    case "recordBodyMeasurements": {
+      const phase = (body?.phase as BodyMeasurementPhase) ?? "before";
+      const measurements = (body?.measurements || {}) as BodyMeasurementValueMap;
+      const entry: BodyMeasurements = {
+        phase,
+        recordedAt: new Date().toISOString(),
+        ...measurements,
+      };
+      mockState.bodyMeasurements = {
+        ...mockState.bodyMeasurements,
+        [phase]: entry,
+      };
+      return mockState.bodyMeasurements as T;
+    }
     case "instructorDashboard": {
       const classId = args.query?.classId as string | undefined;
       const payload = {
@@ -401,6 +431,28 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
 
       return payload as T;
     }
+    case "getClassStudents": {
+      return {
+        students: [
+          {
+            id: "student_mock",
+            fullName: "นักเรียนทดลอง",
+            email: "student@example.com",
+            age: 20,
+            gender: "female",
+            latestBMI: 21.4,
+            testResults: {
+              bmi: 21.4,
+              bodyFat: 18.2,
+              muscleMass: 36.5,
+              overallScore: 84,
+              lastTestDate: new Date().toISOString().slice(0, 10),
+            },
+            performanceLevel: "good",
+          },
+        ],
+      } as T;
+    }
     case "createClass": {
       return {
         classId: "class_mock",
@@ -408,7 +460,20 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       } as T;
     }
     case "standards": {
-      return { standards: [] } as T;
+      return [] as T;
+    }
+    case "createStandard": {
+      return { id: "standard_mock", success: true } as T;
+    }
+    case "updateStandard": {
+      return { success: true } as T;
+    }
+    case "deleteStandard": {
+      return { success: true } as T;
+    }
+    case "importStudents": {
+      const students = (body?.students as unknown[]) ?? [];
+      return { success: true, imported: students.length } as T;
     }
     case "createRosterTemplate": {
       return {
