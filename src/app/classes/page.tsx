@@ -12,6 +12,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/lib/api";
 import type { InstructorDashboardPayload } from "@/lib/types";
 import { useSession } from "@/providers/session-provider";
+import { ImportStudentsDialog, type ImportStudentsSummary } from "@/components/instructor/import-students-dialog";
+import { StudentAccessGuide } from "@/components/instructor/student-access-guide";
+import { Clipboard, UsersRound, UploadCloud } from "lucide-react";
+
+interface GuideState {
+  classId: string;
+  className: string;
+  classCode: string;
+  summary?: ImportStudentsSummary;
+}
 
 export default function ClassesPage() {
   const router = useRouter();
@@ -19,6 +29,9 @@ export default function ClassesPage() {
   const [error, setError] = useState<string>();
   const [className, setClassName] = useState("");
   const [isCreating, setIsCreating] = useState(false);
+  const [importTarget, setImportTarget] = useState<GuideState | null>(null);
+  const [guideState, setGuideState] = useState<GuideState | null>(null);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isRestoring && session?.user?.role !== "instructor") {
@@ -58,6 +71,33 @@ export default function ClassesPage() {
     }
   };
 
+  const handleCopyCode = async (code: string, klass: { id: string; className: string; classCode: string }) => {
+    try {
+      await navigator.clipboard?.writeText(code);
+      setCopiedCode(klass.id);
+      setGuideState({
+        classId: klass.id,
+        className: klass.className,
+        classCode: klass.classCode,
+      });
+      setTimeout(() => setCopiedCode(null), 2000);
+    } catch (copyError) {
+      console.error("Failed to copy class code", copyError);
+    }
+  };
+
+  const summary = guideState?.summary;
+  const recentGuide =
+    guideState && (
+      <StudentAccessGuide
+        classDisplayName={guideState.className}
+        classCode={guideState.classCode}
+        importedCount={summary?.count}
+        studentEmails={summary?.emails ?? []}
+        className="mt-6"
+      />
+    );
+
   return (
     <AppShell
       title="จัดการชั้นเรียน"
@@ -95,11 +135,27 @@ export default function ClassesPage() {
       </Card>
 
       <div>
-        <h2 className="text-lg font-semibold text-primary mt-8">
-          ชั้นเรียนทั้งหมด
-        </h2>
+        <div className="mt-8 flex flex-col gap-3 rounded-3xl border border-dashed border-border bg-surface-strong/60 p-6 text-sm text-muted">
+          <div className="flex items-center gap-3 text-primary">
+            <UsersRound className="h-5 w-5" />
+            <div>
+              <p className="text-base font-semibold text-primary">ขั้นตอนการนำเข้านักเรียน</p>
+              <p className="text-xs text-muted">
+                ดาวน์โหลดเทมเพลต ➜ ให้กรอกข้อมูลนักเรียน ➜ นำเข้าจากไฟล์ CSV ➜ แชร์รหัสชั้นเรียนให้นักเรียนเข้าสู่ระบบ
+              </p>
+            </div>
+          </div>
+          <p>
+            เมื่อนำเข้ารายชื่อแล้ว นักเรียนสามารถเข้าสู่ระบบด้วยอีเมลที่ระบุไว้ และรหัสผ่านเริ่มต้นคือ <code className="rounded bg-accent/10 px-2 py-1 text-accent">รหัสนักศึกษา</code>
+          </p>
+          <p className="text-xs text-muted">
+            * หากเว้นอีเมลไว้ ระบบจะสร้างให้อัตโนมัติในรูปแบบ <code className="rounded bg-accent/10 px-2 py-1 text-accent">studentId@student.wth.ac.th</code>
+          </p>
+        </div>
+
+        <h2 className="text-lg font-semibold text-primary mt-8">ชั้นเรียนทั้งหมด</h2>
         <p className="mt-1 mb-4 text-sm text-muted">
-          แชร์ Class Code ให้นักเรียนใช้ลงทะเบียนในระบบ
+          จัดการรหัสชั้นเรียนและนำเข้านักเรียนในแต่ละชั้นได้จากที่นี่
         </p>
 
         {isLoading && (
@@ -107,7 +163,7 @@ export default function ClassesPage() {
             {Array.from({ length: 2 }).map((_, index) => (
               <div
                 key={index}
-                className="h-32 animate-pulse rounded-3xl bg-surface-strong"
+                className="h-40 animate-pulse rounded-3xl bg-surface-strong"
               />
             ))}
           </div>
@@ -121,29 +177,40 @@ export default function ClassesPage() {
         )}
 
         {!isLoading && data && data.classes.length > 0 && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {data.classes.map((klass) => (
               <div
                 key={klass.id}
-                className="rounded-3xl border border-border bg-surface-strong p-6 shadow-sm"
+                className="rounded-3xl border border-border bg-surface-strong p-6 shadow-sm transition hover:shadow-md"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-primary">
                       {klass.className}
                     </h3>
-                    <p className="text-xs uppercase tracking-wider text-muted">
-                      Class Code: {klass.classCode}
-                    </p>
+                    <button
+                      type="button"
+                      className="mt-1 inline-flex items-center gap-1 text-xs uppercase tracking-wider text-muted hover:text-primary"
+                      onClick={() => handleCopyCode(klass.classCode, klass)}
+                    >
+                      <Clipboard className="h-3 w-3" />
+                      {copiedCode === klass.id ? "คัดลอกแล้ว" : `Class Code: ${klass.classCode}`}
+                    </button>
                   </div>
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() =>
-                      navigator.clipboard?.writeText(klass.classCode)
+                      setImportTarget({
+                        classId: klass.id,
+                        className: klass.className,
+                        classCode: klass.classCode,
+                      })
                     }
+                    className="inline-flex items-center gap-2"
                   >
-                    คัดลอกรหัส
+                    <UploadCloud className="h-4 w-4" />
+                    นำเข้ารายชื่อ
                   </Button>
                 </div>
                 <dl className="mt-4 space-y-2 text-sm text-muted">
@@ -158,11 +225,51 @@ export default function ClassesPage() {
                     </div>
                   )}
                 </dl>
+                <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setGuideState({
+                        classId: klass.id,
+                        className: klass.className,
+                        classCode: klass.classCode,
+                        summary: guideState?.classId === klass.id ? guideState.summary : undefined,
+                      })
+                    }
+                  >
+                    แชร์ขั้นตอนให้นักเรียน
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {recentGuide}
+
+      {importTarget && (
+        <ImportStudentsDialog
+          classData={{
+            id: importTarget.classId,
+            className: importTarget.className,
+            classCode: importTarget.classCode,
+          }}
+          onClose={() => setImportTarget(null)}
+          onImportComplete={async (summary) => {
+            const target = importTarget;
+            await mutate();
+            if (target) {
+              setGuideState({
+                ...target,
+                summary,
+              });
+            }
+            setImportTarget(null);
+          }}
+        />
+      )}
     </AppShell>
   );
 }
