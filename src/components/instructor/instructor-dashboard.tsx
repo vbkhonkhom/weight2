@@ -9,7 +9,7 @@ import { ClassCard } from "./class-card";
 import { CreateClassDialog } from "./create-class-dialog";
 import { ClassDetailView } from "./class-detail-view";
 import { StandardsManagement } from "./standards-management";
-import { ImportStudentsDialog } from "./import-students-dialog";
+import { ImportStudentsDialog, type ImportStudentsSummary } from "./import-students-dialog";
 import { useSession } from "@/providers/session-provider";
 import { api } from "@/lib/api";
 import type { ClassSummary, InstructorDashboardPayload } from "@/lib/types";
@@ -240,7 +240,8 @@ export function InstructorDashboard() {
         <ImportStudentsDialog
           classData={showImportStudents}
           onClose={closeImportDialog}
-          onImportComplete={async () => {
+          onImportComplete={async (_summary: ImportStudentsSummary) => {
+            void _summary;
             await loadDashboard();
           }}
         />

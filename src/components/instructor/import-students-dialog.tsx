@@ -37,6 +37,11 @@ interface Student {
   errors?: string[];
 }
 
+export interface ImportStudentsSummary {
+  count: number;
+  emails: string[];
+}
+
 interface ImportStudentsDialogProps {
   classData: {
     id: string;
@@ -44,7 +49,7 @@ interface ImportStudentsDialogProps {
     classCode: string;
   };
   onClose: () => void;
-  onImportComplete: () => void;
+  onImportComplete?: (summary: ImportStudentsSummary) => void | Promise<void>;
 }
 
 const DEFAULT_MANUAL_STUDENT: Partial<Student> = {
@@ -67,7 +72,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
   // Manual entry state
   const [manualStudent, setManualStudent] = useState<Partial<Student>>(DEFAULT_MANUAL_STUDENT);
-  const [importSummary, setImportSummary] = useState<{ count: number; emails: string[] } | null>(null);
+  const [importSummary, setImportSummary] = useState<ImportStudentsSummary | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [creatingSheet, setCreatingSheet] = useState(false);
@@ -311,7 +316,8 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
         throw new Error('ไม่พบโทเค็นสำหรับเรียกใช้งาน API');
       }
 
-      setImportSummary({ count: importedCount, emails });
+      const summary: ImportStudentsSummary = { count: importedCount, emails };
+      setImportSummary(summary);
       setInfoMessage(`นำเข้านักเรียน ${importedCount} คนเรียบร้อยแล้ว`);
       setValidStudents([]);
       setInvalidStudents([]);
@@ -321,7 +327,9 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-      await onImportComplete();
+      if (onImportComplete) {
+        await onImportComplete(summary);
+      }
     } catch (error) {
       console.error('Error importing students:', error);
       const message =
