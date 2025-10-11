@@ -26,7 +26,7 @@ export function InstructorDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateClass, setShowCreateClass] = useState(false);
-  const [selectedClass, setSelectedClass] = useState<{ id: string; name: string } | null>(null);
+  const [selectedClass, setSelectedClass] = useState<{ id: string; name: string; code: string } | null>(null);
   const [showStandards, setShowStandards] = useState(false);
   const [showImportStudents, setShowImportStudents] = useState<ImportDialogState | null>(null);
 
@@ -77,7 +77,7 @@ export function InstructorDashboard() {
   const handleViewDetails = (classId: string) => {
     const classInfo = dashboardData?.classes.find((klass) => klass.id === classId);
     if (classInfo) {
-      setSelectedClass({ id: classId, name: classInfo.className });
+      setSelectedClass({ id: classId, name: classInfo.className, code: classInfo.classCode });
     }
   };
 
@@ -121,6 +121,7 @@ export function InstructorDashboard() {
       <ClassDetailView
         classId={selectedClass.id}
         className={selectedClass.name}
+        classCode={selectedClass.code}
         onBack={() => setSelectedClass(null)}
         onImportStudents={() => handleImportStudents(selectedClass.id)}
       />
@@ -240,7 +241,6 @@ export function InstructorDashboard() {
           classData={showImportStudents}
           onClose={closeImportDialog}
           onImportComplete={async () => {
-            closeImportDialog();
             await loadDashboard();
           }}
         />
@@ -248,3 +248,4 @@ export function InstructorDashboard() {
     </div>
   );
 }
+

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { StudentAccessGuide } from "./student-access-guide";
 import {
   ArrowDown,
   ArrowUp,
@@ -31,6 +32,7 @@ import type {
 interface ClassDetailViewProps {
   classId: string;
   className: string;
+  classCode: string;
   onBack: () => void;
   onImportStudents?: (classId: string) => void;
 }
@@ -67,6 +69,7 @@ const performanceMeta: Record<PerformanceLevel, { label: string; className: stri
 export function ClassDetailView({
   classId,
   className,
+  classCode,
   onBack,
   onImportStudents,
 }: ClassDetailViewProps) {
@@ -182,6 +185,11 @@ export function ClassDetailView({
       worstPerformer,
     };
   }, [students]);
+  const studentEmails = useMemo(
+    () => Array.from(new Set(students.map((student) => student.email).filter(Boolean))),
+    [students],
+  );
+
 
   const filteredAndSortedStudents = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -366,6 +374,12 @@ export function ClassDetailView({
           {error}
         </div>
       )}
+
+      <StudentAccessGuide
+        classDisplayName={className}
+        classCode={classCode}
+        studentEmails={studentEmails}
+      />
 
       <Card>
         <CardHeader>

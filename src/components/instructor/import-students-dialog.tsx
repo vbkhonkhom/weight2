@@ -5,11 +5,12 @@ import { CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { 
-  Upload, 
-  Download, 
-  X, 
-  FileText, 
+import { Alert } from '@/components/ui/alert';
+import {
+  Upload,
+  Download,
+  X,
+  FileText,
   Users,
   AlertCircle,
   CheckCircle,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useSession } from '@/providers/session-provider';
 import { api } from '@/lib/api';
+import { StudentAccessGuide } from './student-access-guide';
 
 type StudentGender = 'male' | 'female';
 
@@ -45,6 +47,15 @@ interface ImportStudentsDialogProps {
   onImportComplete: () => void;
 }
 
+const DEFAULT_MANUAL_STUDENT: Partial<Student> = {
+  studentId: '',
+  firstName: '',
+  lastName: '',
+  email: '',
+  gender: 'female',
+  birthdate: '',
+};
+
 export function ImportStudentsDialog({ classData, onClose, onImportComplete }: ImportStudentsDialogProps) {
   const { session } = useSession();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -55,15 +66,10 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
   const [importMode, setImportMode] = useState<'csv' | 'manual'>('csv');
 
   // Manual entry state
-  const [manualStudent, setManualStudent] = useState<Partial<Student>>({
-    studentId: '',
-    firstName: '',
-    lastName: '',
-    email: '',
-    gender: 'female',
-    birthdate: ''
-  });
-
+  const [manualStudent, setManualStudent] = useState<Partial<Student>>(DEFAULT_MANUAL_STUDENT);
+  const [importSummary, setImportSummary] = useState<{ count: number; emails: string[] } | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [creatingSheet, setCreatingSheet] = useState(false);
   const [latestSheetUrl, setLatestSheetUrl] = useState<string | null>(null);
   const [latestSheetName, setLatestSheetName] = useState<string | null>(null);
@@ -217,6 +223,9 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
     const file = event.target.files?.[0];
     if (!file) return;
 
+    setErrorMessage(null);
+    setImportSummary(null);
+    setInfoMessage(null);
     const reader = new FileReader();
     reader.onload = (e) => {
       const csvText = e.target?.result as string;
@@ -225,17 +234,22 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
       // แยกนักเรียนที่ valid และ invalid
       const valid = parsedStudents.filter(s => !s.errors || s.errors.length === 0);
       const invalid = parsedStudents.filter(s => s.errors && s.errors.length > 0);
-      
+
       setValidStudents(valid);
       setInvalidStudents(invalid);
+      setImportMode('csv');
     };
-    
+
     reader.readAsText(file, 'UTF-8');
   };
 
   const handleAddManualStudent = () => {
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setImportSummary(null);
+
     if (!manualStudent.studentId || !manualStudent.firstName || !manualStudent.lastName) {
-      alert('กรุณากรอกรหัสนักศึกษา ชื่อ และนามสกุลให้ครบถ้วน');
+      setErrorMessage('กรุณากรอกรหัสนักศึกษา ชื่อ และนามสกุลให้ครบถ้วน');
       return;
     }
 
@@ -245,60 +259,74 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
       lastName: manualStudent.lastName.trim(),
       email: manualStudent.email?.trim() || undefined,
       gender: manualStudent.gender || 'female',
-      birthdate: manualStudent.birthdate || undefined
+      birthdate: manualStudent.birthdate || undefined,
     };
 
     const validation = validateStudent(student);
     if (!validation.isValid) {
-      alert('ข้อมูลไม่ถูกต้อง: ' + validation.errors.join(', '));
+      setErrorMessage('ข้อมูลไม่ถูกต้อง: ' + validation.errors.join(', '));
       return;
     }
 
-    setValidStudents(prev => [...prev, student]);
-    setManualStudent({
-      studentId: '',
-      firstName: '',
-      lastName: '',
-      email: '',
-      gender: 'female',
-      birthdate: ''
-    });
+    setValidStudents((prev) => [...prev, student]);
+    setManualStudent(DEFAULT_MANUAL_STUDENT);
+    setImportMode('manual');
+    setInfoMessage(`เพิ่มนักเรียน ${student.firstName} ${student.lastName} ในรายการนำเข้าแล้ว`);
   };
 
   const handleImport = async () => {
     if (validStudents.length === 0) {
-      alert('ไม่มีนักเรียนที่ถูกต้องให้นำเข้า');
+      setErrorMessage('ไม่มีนักเรียนที่ถูกต้องให้นำเข้า');
       return;
     }
 
     setImporting(true);
-    
+    setErrorMessage(null);
+    setInfoMessage(null);
+
+    const emails = validStudents
+      .map((student) => student.email?.trim())
+      .filter((email): email is string => Boolean(email));
+
     try {
-      // Check if we should use mock data
       const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === 'true' || !session?.token;
-      
+      let importedCount = validStudents.length;
+
       if (useMockData) {
-        // Mock delay for demonstration
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        alert(`นำเข้านักเรียน ${validStudents.length} คนเรียบร้อยแล้ว (Mock)`);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
       } else if (session?.token) {
-        // Real API call
         const result = await api.importStudents(session.token, {
           classId: classData.id,
-          students: validStudents
+          students: validStudents,
         });
-        
-        if (result.success) {
-          alert(`นำเข้านักเรียน ${result.imported} คนเรียบร้อยแล้ว`);
+
+        if (!result.success) {
+          throw new Error("ไม่สามารถนำเข้านักเรียนได้");
         }
+
+        if (typeof result.imported === 'number') {
+          importedCount = result.imported;
+        }
+      } else {
+        throw new Error('ไม่พบโทเค็นสำหรับเรียกใช้งาน API');
       }
-      
-      onImportComplete();
-      onClose();
-      
+
+      setImportSummary({ count: importedCount, emails });
+      setInfoMessage(`นำเข้านักเรียน ${importedCount} คนเรียบร้อยแล้ว`);
+      setValidStudents([]);
+      setInvalidStudents([]);
+      setShowInvalid(false);
+      setManualStudent(DEFAULT_MANUAL_STUDENT);
+      setImportMode('csv');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      await onImportComplete();
     } catch (error) {
       console.error('Error importing students:', error);
-      alert('เกิดข้อผิดพลาดในการนำเข้านักเรียน: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      const message =
+        error instanceof Error ? error.message : 'เกิดข้อผิดพลาดในการนำเข้านักเรียน';
+      setErrorMessage(message);
     } finally {
       setImporting(false);
     }
@@ -320,7 +348,9 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
   };
 
   const removeStudent = (index: number) => {
-    setValidStudents(prev => prev.filter((_, i) => i !== index));
+    setValidStudents((prev) => prev.filter((_, i) => i !== index));
+    setImportSummary(null);
+    setInfoMessage(null);
   };
 
   const handleCreateRosterSheet = async () => {
@@ -330,17 +360,19 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
       setCreatingSheet(true);
       setLatestSheetUrl(null);
       setLatestSheetName(null);
+      setInfoMessage(null);
+      setErrorMessage(null);
 
       if (useMockData) {
         const fakeUrl = 'https://docs.google.com/spreadsheets/d/mock-roster-template';
         setLatestSheetUrl(fakeUrl);
         setLatestSheetName('แบบฟอร์มรวบรวมนักศึกษา (Mock)');
-        alert('สร้างไฟล์ตัวอย่างสำหรับรวบรวมรายชื่อนักเรียน (Mock) แล้ว');
+        setInfoMessage('สร้างไฟล์ตัวอย่างสำหรับรวบรวมนักเรียน (Mock) แล้ว');
         return;
       }
 
       if (!session?.token) {
-        alert('กรุณาเข้าสู่ระบบก่อนสร้างไฟล์ Google Sheet');
+        setErrorMessage('กรุณาเข้าระบบก่อนสร้างไฟล์ Google Sheet');
         return;
       }
 
@@ -352,10 +384,10 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
       setLatestSheetUrl(response.spreadsheetUrl);
       setLatestSheetName(response.name);
-      alert('สร้างไฟล์ Google Sheet สำเร็จ! สามารถเปิดลิงก์เพื่อแชร์ให้นักเรียนกรอกข้อมูลได้');
+      setInfoMessage('สร้างไฟล์ Google Sheet สำเร็จ! สามารถเปิดลิงก์เพื่อแชร์ให้นักเรียนกรอกข้อมูลได้');
     } catch (error) {
       console.error('Error creating roster sheet:', error);
-      alert('ไม่สามารถสร้างไฟล์ Google Sheet ได้ กรุณาลองใหม่อีกครั้ง');
+      setErrorMessage('ไม่สามารถสร้างไฟล์ Google Sheet ได้ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setCreatingSheet(false);
     }
@@ -382,21 +414,49 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
         </CardHeader>
 
         <CardContent className="p-6 space-y-6">
+          <Alert
+            variant="warning"
+            title="ระบบไม่ได้สร้างรหัสผ่านให้อัตโนมัติ"
+            message="หลังนำเข้ารายชื่อแล้ว ให้นักเรียนลงทะเบียนด้วยตนเองโดยใช้รหัสชั้นเรียนและยืนยันอีเมลผ่านรหัส OTP"
+          />
+
+          {errorMessage && <Alert variant="error" message={errorMessage} />}
+
+          {infoMessage && !importSummary && (
+            <Alert variant="info" message={infoMessage} />
+          )}
+
+          {importSummary && (
+            <div className="space-y-4">
+              <Alert
+                variant="info"
+                title="นำเข้าข้อมูลสำเร็จ"
+                message={`เพิ่มนักเรียน ${importSummary.count} คนเรียบร้อยแล้ว คุณสามารถแชร์ขั้นตอนให้นักเรียนเข้าใช้งานได้ทันที`}
+              />
+              <StudentAccessGuide
+                classDisplayName={classData.className}
+                classCode={classData.classCode}
+                importedCount={importSummary.count}
+                studentEmails={importSummary.emails}
+              />
+            </div>
+          )}
+
           {/* Import Mode Selection */}
           <div className="space-y-3">
             <h3 className="text-lg font-medium">เลือกวิธีการนำเข้า</h3>
             <div className="flex gap-4">
-              <Button 
+              <Button
                 variant={importMode === 'csv' ? 'primary' : 'secondary'}
-                onClick={() => setImportMode('csv')}
+                onClick={() => { setImportMode('csv'); setImportSummary(null); setInfoMessage(null); }}
                 className="flex items-center gap-2"
               >
                 <FileText className="h-4 w-4" />
                 นำเข้าจากไฟล์ CSV
               </Button>
-              <Button 
+              <Button
                 variant={importMode === 'manual' ? 'primary' : 'secondary'}
-                onClick={() => setImportMode('manual')}
+                onClick={() => { setImportMode('manual'); setImportSummary(null); setInfoMessage(null); }}
                 className="flex items-center gap-2"
               >
                 <Users className="h-4 w-4" />
@@ -462,7 +522,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                   </div>
                 </div>
                 <p className="text-xs text-blue-600">
-                  เคล็ดลับ: คลิก &ldquo;สร้าง Google Sheet รวบรวมข้อมูล&rdquo; เพื่อสร้างไฟล์ออนไลน์ให้นักเรียนกรอกก่อนดาวน์โหลดเป็น CSV
+                  เคล็ดลับ: คลิก “สร้าง Google Sheet รวบรวมข้อมูล” เพื่อสร้างไฟล์ออนไลน์ให้นักเรียนกรอกก่อนดาวน์โหลดเป็น CSV
                 </p>
               </div>
             </div>
@@ -543,7 +603,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                   นักเรียนที่พร้อมนำเข้า ({validStudents.length} คน)
                 </h3>
               </div>
-              
+
               <div className="max-h-48 overflow-y-auto border rounded-lg">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50">
@@ -599,7 +659,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                   {showInvalid ? 'ซ่อน' : 'แสดง'}
                 </Button>
               </div>
-              
+
               {showInvalid && (
                 <div className="max-h-48 overflow-y-auto border rounded-lg border-red-200">
                   <table className="w-full text-sm">
@@ -633,9 +693,9 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
           {/* Action Buttons */}
           <div className="flex justify-end gap-3 pt-4 border-t">
             <Button variant="secondary" onClick={onClose}>
-              ยกเลิก
+              {importSummary ? "ปิดหน้าต่าง" : "ยกเลิก"}
             </Button>
-            <Button 
+            <Button
               onClick={handleImport}
               disabled={validStudents.length === 0 || importing}
               loading={importing}
@@ -648,4 +708,5 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
       </div>
     </div>
   );
+
 }
