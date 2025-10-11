@@ -428,7 +428,7 @@ export function ClassDetailView({
             />
           </div>
           <Button
-            variant={showTopPerformers ? "primary" : "outline"}
+            variant={showTopPerformers ? "primary" : "secondary"}
             onClick={() => setShowTopPerformers((prev) => !prev)}
           >
             {showTopPerformers ? "แสดงทุกคน" : "เฉพาะผู้มีผลงานเด่น"}
@@ -546,3 +546,4 @@ export function ClassDetailView({
     </div>
   );
 }
+

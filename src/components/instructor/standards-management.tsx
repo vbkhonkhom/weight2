@@ -263,7 +263,7 @@ export function StandardsManagement({ onBack }: StandardsManagementProps) {
         </div>
 
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={cancelForm}>
+          <Button variant="secondary" onClick={cancelForm}>
             <X className="mr-2 h-4 w-4" />
             ยกเลิก
           </Button>
@@ -374,14 +374,14 @@ export function StandardsManagement({ onBack }: StandardsManagementProps) {
                       {standard.ageMin} - {standard.ageMax}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge variant="outline">{standard.category}</Badge>
+                      <Badge variant="secondary">{standard.category}</Badge>
                     </td>
                     <td className="px-4 py-3">{standard.minValue ?? "-"}</td>
                     <td className="px-4 py-3">{standard.maxValue ?? "-"}</td>
                     <td className="px-4 py-3">{standard.comparison === "range" ? "ช่วงค่า" : "ค่าอ้างอิง"}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-2">
-                        <Button variant="outline" size="sm" onClick={() => startEdit(standard)}>
+                        <Button variant="secondary" size="sm" onClick={() => startEdit(standard)}>
                           <Edit className="mr-1 h-4 w-4" /> แก้ไข
                         </Button>
                         <Button variant="destructive" size="sm" onClick={() => handleDelete(standard.id)}>
@@ -399,3 +399,4 @@ export function StandardsManagement({ onBack }: StandardsManagementProps) {
     </div>
   );
 }
+

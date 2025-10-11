@@ -38,7 +38,7 @@ export default function ComparisonPage() {
 
   const { data, error, isLoading } = useSWR<BodyMeasurementResponse>(
     token ? ["body-measurements", token] : null,
-    ([, currentToken]) => api.getBodyMeasurements(currentToken),
+    ([, currentToken]: [string, string]) => api.getBodyMeasurements(currentToken),
     { revalidateOnFocus: false },
   );
 
@@ -112,7 +112,7 @@ export default function ComparisonPage() {
       )}
 
       {!token && !useMockData && !isRestoring && (
-        <Alert variant="warning" message="กรุณาเข้าสู่ระบบเพื่อดูข้อมูลเปรียบเทียบ" />
+        <Alert variant="info" message="กรุณาเข้าสู่ระบบเพื่อดูข้อมูลเปรียบเทียบ" />
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
@@ -153,14 +153,17 @@ export default function ComparisonPage() {
       ) : null}
 
       {!isLoading && !hasData ? (
-        <EmptyState
-          title="ยังไม่มีข้อมูลเปรียบเทียบ"
-          description="กรุณาบันทึกข้อมูลก่อนเรียนหรือหลังเรียนเพื่อดูการเปลี่ยนแปลง"
-          action={{
-            label: "ไปหน้าบันทึกข้อมูล",
-            onClick: () => router.push("/tests/body-measurements"),
-          }}
-        />
+        <>
+          <EmptyState
+            title="ยังไม่มีข้อมูลเปรียบเทียบ"
+            description="กรุณาบันทึกข้อมูลก่อนเรียนหรือหลังเรียนเพื่อดูการเปลี่ยนแปลง"
+          />
+          <div className="mt-4 flex justify-center">
+            <Button onClick={() => router.push("/tests/body-measurements")}>
+              ไปหน้าบันทึกข้อมูล
+            </Button>
+          </div>
+        </>
       ) : null}
 
       {hasData && (

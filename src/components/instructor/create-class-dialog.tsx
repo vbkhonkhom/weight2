@@ -7,11 +7,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 interface CreateClassDialogProps {
+  open: boolean;
   onClose: () => void;
-  onSubmit: (className: string) => void;
+  onCreate: (className: string) => Promise<void> | void;
 }
 
-export function CreateClassDialog({ onClose, onSubmit }: CreateClassDialogProps) {
+export function CreateClassDialog({
+  open,
+  onClose,
+  onCreate,
+}: CreateClassDialogProps) {
   const [className, setClassName] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -21,14 +26,25 @@ export function CreateClassDialog({ onClose, onSubmit }: CreateClassDialogProps)
 
     setLoading(true);
     try {
-      await onSubmit(className.trim());
+      await onCreate(className.trim());
+      setClassName('');
+      onClose();
+    } catch (error) {
+      console.error('Failed to create class', error);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Dialog open onOpenChange={onClose}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          onClose();
+        }
+      }}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>สร้างชั้นเรียนใหม่</DialogTitle>
@@ -50,8 +66,8 @@ export function CreateClassDialog({ onClose, onSubmit }: CreateClassDialogProps)
             <Button type="button" variant="secondary" onClick={onClose}>
               ยกเลิก
             </Button>
-            <Button type="submit" disabled={loading || !className.trim()}>
-              {loading ? 'กำลังสร้าง...' : 'สร้างชั้นเรียน'}
+            <Button type="submit" loading={loading} disabled={loading || !className.trim()}>
+              สร้างชั้นเรียน
             </Button>
           </div>
         </form>

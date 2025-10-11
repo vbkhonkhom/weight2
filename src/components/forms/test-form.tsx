@@ -1,7 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useForm, type UseFormReturn } from "react-hook-form";
+import {
+  useForm,
+  type DefaultValues,
+  type FieldError,
+  type FieldPath,
+  type Resolver,
+  type UseFormReturn,
+} from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { TestType } from "@/lib/types";
@@ -24,13 +31,13 @@ const sharedFields = z.object({
 const bmiSchema = sharedFields.extend({
   weightKg: z.coerce
     .number({
-      invalid_type_error: "กรุณากรอกน้ำหนักตัว",
+      message: "กรุณากรอกน้ำหนักตัว",
     })
     .positive("น้ำหนักต้องมากกว่า 0")
     .max(250, "น้ำหนักต้องไม่เกิน 250 กิโลกรัม"),
   heightCm: z.coerce
     .number({
-      invalid_type_error: "กรุณากรอกส่วนสูง",
+      message: "กรุณากรอกส่วนสูง",
     })
     .positive("ส่วนสูงต้องมากกว่า 0")
     .max(250, "ส่วนสูงต้องไม่เกิน 250 เซนติเมตร"),
@@ -39,7 +46,7 @@ const bmiSchema = sharedFields.extend({
 const sitAndReachSchema = sharedFields.extend({
   value: z.coerce
     .number({
-      invalid_type_error: "กรุณากรอกระยะทาง",
+      message: "กรุณากรอกระยะทาง",
     })
     .min(-20, "ค่าต่ำสุด -20 เซนติเมตร")
     .max(60, "ค่าสูงสุด 60 เซนติเมตร"),
@@ -48,13 +55,13 @@ const sitAndReachSchema = sharedFields.extend({
 const handGripSchema = sharedFields.extend({
   value: z.coerce
     .number({
-      invalid_type_error: "กรุณากรอกแรงบีบ",
+      message: "กรุณากรอกแรงบีบ",
     })
     .positive("แรงบีบต้องมากกว่า 0")
     .max(100, "แรงบีบต้องไม่เกิน 100 กิโลกรัม"),
   weightKg: z.coerce
     .number({
-      invalid_type_error: "กรุณากรอกน้ำหนักตัว",
+      message: "กรุณากรอกน้ำหนักตัว",
     })
     .positive()
     .max(250),
@@ -63,7 +70,7 @@ const handGripSchema = sharedFields.extend({
 const chairStandSchema = sharedFields.extend({
   value: z.coerce
     .number({
-      invalid_type_error: "กรุณากรอกจำนวนครั้ง",
+      message: "กรุณากรอกจำนวนครั้ง",
     })
     .int()
     .min(0)
@@ -73,7 +80,7 @@ const chairStandSchema = sharedFields.extend({
 const stepUpSchema = sharedFields.extend({
   value: z.coerce
     .number({
-      invalid_type_error: "กรุณากรอกจำนวนครั้ง",
+      message: "กรุณากรอกจำนวนครั้ง",
     })
     .int()
     .min(0)
@@ -111,11 +118,15 @@ export function TestForm<T extends TestType>({
   const schema = schemaMap[testType] as SchemaMap[T];
 
   const form = useForm<FormValues<T>>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(schema) as unknown as Resolver<FormValues<T>>,
     defaultValues: {
       notes: "",
-    } as FormValues<T>,
+    } as DefaultValues<FormValues<T>>,
   });
+  const errors = form.formState.errors as Record<
+    string,
+    FieldError | undefined
+  >;
 
   const preview = useMemo(() => {
     const values = form.watch();
@@ -173,10 +184,13 @@ export function TestForm<T extends TestType>({
         <label className="mb-1 block text-sm font-medium">
           หมายเหตุ (ถ้ามี)
         </label>
-        <Textarea rows={3} {...form.register("notes")} />
-        {form.formState.errors.notes && (
+        <Textarea
+          rows={3}
+          {...form.register("notes" as FieldPath<FormValues<T>>)}
+        />
+        {errors.notes && (
           <p className="mt-1 text-xs text-rose-500">
-            {form.formState.errors.notes.message}
+            {errors.notes?.message as string}
           </p>
         )}
       </div>
@@ -196,6 +210,10 @@ function renderFields<T extends TestType>(
   testType: T,
   form: UseFormReturn<FormValues<T>>,
 ) {
+  const errors = form.formState.errors as Record<
+    string,
+    FieldError | undefined
+  >;
   switch (testType) {
     case "bmi":
       return (
@@ -204,10 +222,14 @@ function renderFields<T extends TestType>(
             <label className="mb-1 block text-sm font-medium">
               น้ำหนัก (กิโลกรัม)
             </label>
-            <Input inputMode="decimal" step="0.1" {...form.register("weightKg")} />
-            {form.formState.errors.weightKg && (
+            <Input
+              inputMode="decimal"
+              step="0.1"
+              {...form.register("weightKg" as FieldPath<FormValues<T>>)}
+            />
+            {errors.weightKg && (
               <p className="mt-1 text-xs text-rose-500">
-                {form.formState.errors.weightKg.message}
+                {errors.weightKg?.message as string}
               </p>
             )}
           </div>
@@ -215,10 +237,14 @@ function renderFields<T extends TestType>(
             <label className="mb-1 block text-sm font-medium">
               ส่วนสูง (เซนติเมตร)
             </label>
-            <Input inputMode="decimal" step="0.1" {...form.register("heightCm")} />
-            {form.formState.errors.heightCm && (
+            <Input
+              inputMode="decimal"
+              step="0.1"
+              {...form.register("heightCm" as FieldPath<FormValues<T>>)}
+            />
+            {errors.heightCm && (
               <p className="mt-1 text-xs text-rose-500">
-                {form.formState.errors.heightCm.message}
+                {errors.heightCm?.message as string}
               </p>
             )}
           </div>
@@ -230,10 +256,14 @@ function renderFields<T extends TestType>(
           <label className="mb-1 block text-sm font-medium">
             ระยะทาง (เซนติเมตร)
           </label>
-          <Input inputMode="decimal" step="0.1" {...form.register("value")} />
-          {form.formState.errors.value && (
+          <Input
+            inputMode="decimal"
+            step="0.1"
+            {...form.register("value" as FieldPath<FormValues<T>>)}
+          />
+          {errors.value && (
             <p className="mt-1 text-xs text-rose-500">
-              {form.formState.errors.value.message}
+              {errors.value?.message as string}
             </p>
           )}
         </div>
@@ -245,10 +275,14 @@ function renderFields<T extends TestType>(
             <label className="mb-1 block text-sm font-medium">
               แรงบีบมือ (กิโลกรัม)
             </label>
-            <Input inputMode="decimal" step="0.1" {...form.register("value")} />
-            {form.formState.errors.value && (
+            <Input
+              inputMode="decimal"
+              step="0.1"
+              {...form.register("value" as FieldPath<FormValues<T>>)}
+            />
+            {errors.value && (
               <p className="mt-1 text-xs text-rose-500">
-                {form.formState.errors.value.message}
+                {errors.value?.message as string}
               </p>
             )}
           </div>
@@ -256,10 +290,14 @@ function renderFields<T extends TestType>(
             <label className="mb-1 block text-sm font-medium">
               น้ำหนักตัว (กิโลกรัม)
             </label>
-            <Input inputMode="decimal" step="0.1" {...form.register("weightKg")} />
-            {form.formState.errors.weightKg && (
+            <Input
+              inputMode="decimal"
+              step="0.1"
+              {...form.register("weightKg" as FieldPath<FormValues<T>>)}
+            />
+            {errors.weightKg && (
               <p className="mt-1 text-xs text-rose-500">
-                {form.formState.errors.weightKg.message}
+                {errors.weightKg?.message as string}
               </p>
             )}
           </div>
@@ -271,10 +309,13 @@ function renderFields<T extends TestType>(
           <label className="mb-1 block text-sm font-medium">
             จำนวนครั้งใน 60 วินาที
           </label>
-          <Input inputMode="numeric" {...form.register("value")} />
-          {form.formState.errors.value && (
+          <Input
+            inputMode="numeric"
+            {...form.register("value" as FieldPath<FormValues<T>>)}
+          />
+          {errors.value && (
             <p className="mt-1 text-xs text-rose-500">
-              {form.formState.errors.value.message}
+              {errors.value?.message as string}
             </p>
           )}
         </div>
@@ -285,10 +326,13 @@ function renderFields<T extends TestType>(
           <label className="mb-1 block text-sm font-medium">
             จำนวนครั้งใน 3 นาที
           </label>
-          <Input inputMode="numeric" {...form.register("value")} />
-          {form.formState.errors.value && (
+          <Input
+            inputMode="numeric"
+            {...form.register("value" as FieldPath<FormValues<T>>)}
+          />
+          {errors.value && (
             <p className="mt-1 text-xs text-rose-500">
-              {form.formState.errors.value.message}
+              {errors.value?.message as string}
             </p>
           )}
         </div>

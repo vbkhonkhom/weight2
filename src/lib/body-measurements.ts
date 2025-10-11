@@ -5,18 +5,22 @@ import type {
 } from "./types";
 
 export type BodyMeasurementKey = keyof BodyMeasurementValueMap;
+type NumericMeasurementKey = Exclude<BodyMeasurementKey, "notes">;
 
 export type BodyMeasurementCategory =
   | "fitness"
   | "vital"
   | "circumference";
 
-type PairKeys = { left: BodyMeasurementKey; right: BodyMeasurementKey };
+type PairKeys = {
+  left: NumericMeasurementKey;
+  right: NumericMeasurementKey;
+};
 
 export type BodyMeasurementFieldConfig =
   | {
       type: "single";
-      key: BodyMeasurementKey;
+      key: NumericMeasurementKey;
       label: string;
       unit?: string;
       category: BodyMeasurementCategory;
@@ -219,10 +223,13 @@ export function getInitialMeasurementValues(
 
   BODY_MEASUREMENT_FIELDS.forEach((field) => {
     if (field.type === "single") {
-      values[field.key] = measurement?.[field.key] ?? undefined;
+      const key = field.key;
+      values[key] = (measurement?.[key] ?? undefined) as BodyMeasurementValueMap[typeof key];
     } else {
-      values[field.keys.left] = measurement?.[field.keys.left] ?? undefined;
-      values[field.keys.right] = measurement?.[field.keys.right] ?? undefined;
+      const leftKey = field.keys.left;
+      const rightKey = field.keys.right;
+      values[leftKey] = (measurement?.[leftKey] ?? undefined) as BodyMeasurementValueMap[typeof leftKey];
+      values[rightKey] = (measurement?.[rightKey] ?? undefined) as BodyMeasurementValueMap[typeof rightKey];
     }
   });
 

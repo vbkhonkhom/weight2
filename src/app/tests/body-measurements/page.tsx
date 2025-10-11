@@ -9,7 +9,12 @@ import {
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { z } from "zod";
-import { useForm, type UseFormReturn } from "react-hook-form";
+import {
+  useForm,
+  type FieldValues,
+  type Resolver,
+  type UseFormReturn,
+} from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { th } from "date-fns/locale";
@@ -37,7 +42,7 @@ import type {
   BodyMeasurementValueMap,
 } from "@/lib/types";
 
-type BodyMeasurementFormValues = BodyMeasurementValueMap;
+type BodyMeasurementFormValues = BodyMeasurementValueMap & FieldValues;
 
 const numberField = (max = 400) =>
   z.preprocess(
@@ -53,7 +58,7 @@ const numberField = (max = 400) =>
       return value;
     },
     z
-      .number({ invalid_type_error: "กรุณากรอกตัวเลข" })
+      .number({ message: "กรุณากรอกตัวเลข" })
       .min(-200, "ค่าต้องไม่ต่ำกว่า -200")
       .max(max, `ค่าต้องไม่เกิน ${max}`)
       .optional(),
@@ -76,9 +81,7 @@ measurementSchemaShape.notes = z
   .optional()
   .or(z.literal(""));
 
-const bodyMeasurementFormSchema = z.object(measurementSchemaShape) as z.ZodObject<
-  { [K in keyof BodyMeasurementFormValues]-?: z.ZodTypeAny }
->;
+const bodyMeasurementFormSchema = z.object(measurementSchemaShape);
 
 interface FormCardProps {
   phase: BodyMeasurementPhase;
@@ -103,9 +106,18 @@ export default function BodyMeasurementsPage() {
     }
   }, [isRestoring, session, useMockData, router]);
 
-  const { data, error, isLoading, mutate } = useSWR<BodyMeasurementResponse>(
-    token ? ["body-measurements", token] : null,
-    ([, currentToken]) => api.getBodyMeasurements(currentToken),
+  type BodyMeasurementKey = readonly ["body-measurements", string];
+  const key: BodyMeasurementKey | null = token
+    ? (["body-measurements", token] as BodyMeasurementKey)
+    : null;
+
+  const { data, error, isLoading, mutate } = useSWR<
+    BodyMeasurementResponse,
+    Error,
+    BodyMeasurementKey | null
+  >(
+    key,
+    ([, currentToken]: BodyMeasurementKey) => api.getBodyMeasurements(currentToken),
     { revalidateOnFocus: false },
   );
 
@@ -233,7 +245,9 @@ function BodyMeasurementFormCard({
 }: FormCardProps) {
   const phaseLabel = phase === "before" ? "ก่อนเรียน" : "หลังเรียน";
   const form = useForm<BodyMeasurementFormValues>({
-    resolver: zodResolver(bodyMeasurementFormSchema),
+    resolver: zodResolver(bodyMeasurementFormSchema) as unknown as Resolver<
+      BodyMeasurementFormValues
+    >,
     defaultValues: initialValues,
   });
   const [success, setSuccess] = useState<string>();

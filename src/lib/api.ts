@@ -233,7 +233,7 @@ export const api = {
       action: "createStandard",
       method: "POST",
       token,
-      body: standardData,
+      body: standardData as unknown as Record<string, unknown>,
     });
   },
 
@@ -242,7 +242,7 @@ export const api = {
       action: "updateStandard",
       method: "POST",
       token,
-      body: standardData,
+      body: standardData as unknown as Record<string, unknown>,
     });
   },
 
@@ -260,7 +260,7 @@ export const api = {
       action: "importStudents",
       method: "POST",
       token,
-      body: data,
+      body: data as unknown as Record<string, unknown>,
     });
   },
 

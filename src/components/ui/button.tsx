@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "destructive";
   size?: "md" | "sm";
   loading?: boolean;
 }
@@ -36,6 +36,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             "bg-surface-strong text-primary border border-border hover:bg-accent/10",
           variant === "ghost" &&
             "bg-transparent text-primary hover:bg-accent/10",
+          variant === "destructive" &&
+            "bg-rose-600 text-white shadow-sm hover:bg-rose-700 focus-visible:outline-rose-600",
           size === "md" && "px-5 py-2.5 text-sm",
           size === "sm" && "px-4 py-1.5 text-xs",
           className,

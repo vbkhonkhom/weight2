@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import {
 } from "@/lib/pending-registration";
 import { useSession } from "@/providers/session-provider";
 
-export default function VerifyOtpPage() {
+function VerifyOtpContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setSession, session } = useSession();
@@ -167,5 +167,21 @@ export default function VerifyOtpPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function VerifyOtpPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-surface-strong px-4 py-12">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-border bg-white/90 p-8 text-center text-sm text-muted shadow-2xl backdrop-blur">
+            กำลังเตรียมแบบฟอร์มยืนยันรหัส OTP...
+          </div>
+        </div>
+      }
+    >
+      <VerifyOtpContent />
+    </Suspense>
   );
 }

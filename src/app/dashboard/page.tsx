@@ -93,7 +93,7 @@ function StudentDashboard() {
 
   const { data, error, isLoading, mutate } = useSWR<StudentDashboardPayload>(
     token ? ["student-dashboard", token] : null,
-    ([, currentToken]) => api.getStudentDashboard(currentToken),
+    ([, currentToken]: [string, string]) => api.getStudentDashboard(currentToken),
     {
       revalidateOnFocus: true,
     },

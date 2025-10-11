@@ -33,16 +33,20 @@ export function ClassCard({ classData, onViewDetails, onExportData, onImportStud
     }
   };
 
-  const getAverageColor = (value: number, testType: string) => {
-    if (!value) return 'bg-gray-100 text-gray-600';
-    
-    // Simple color coding based on general fitness standards
+  const getAverageColor = (
+    value: number | null | undefined,
+    testType: TestType,
+  ) => {
+    if (value === undefined || value === null || Number.isNaN(value)) {
+      return 'bg-gray-100 text-gray-600';
+    }
+
     if (testType === 'bmi') {
       if (value >= 18.5 && value <= 24.9) return 'bg-green-100 text-green-700';
       if (value >= 25 && value <= 29.9) return 'bg-yellow-100 text-yellow-700';
       return 'bg-red-100 text-red-700';
     }
-    
+
     return 'bg-blue-100 text-blue-700';
   };
 
@@ -89,7 +93,9 @@ export function ClassCard({ classData, onViewDetails, onExportData, onImportStud
                 >
                   <div className="font-medium">{name}</div>
                   <div className="text-sm">
-                    {value ? value.toFixed(2) : 'ยังไม่มีข้อมูล'}
+                    {value !== undefined && value !== null
+                      ? value.toFixed(2)
+                      : 'ยังไม่มีข้อมูล'}
                   </div>
                 </div>
               );
