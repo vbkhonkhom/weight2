@@ -23,6 +23,7 @@ import {
 import { useSession } from '@/providers/session-provider';
 import { api } from '@/lib/api';
 import { StudentAccessGuide } from './student-access-guide';
+import type { ImportedStudentCredential } from '@/lib/types';
 
 type StudentGender = 'male' | 'female';
 
@@ -40,6 +41,7 @@ interface Student {
 export interface ImportStudentsSummary {
   count: number;
   emails: string[];
+  credentials: ImportedStudentCredential[];
 }
 
 interface ImportStudentsDialogProps {
@@ -279,6 +281,24 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
     setInfoMessage(`เพิ่มนักเรียน ${student.firstName} ${student.lastName} ในรายการนำเข้าแล้ว`);
   };
 
+  const resolveStudentEmail = (student: Student) => {
+    const trimmedEmail = student.email?.trim();
+    if (trimmedEmail) {
+      return trimmedEmail;
+    }
+    const trimmedId = student.studentId.trim();
+    return `${trimmedId}@${process.env.NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN || 'student.wth.ac.th'}`;
+  };
+
+  const generateTempPassword = () => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789";
+    let password = "";
+    for (let i = 0; i < 6; i += 1) {
+      password += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+    }
+    return password;
+  };
+
   const handleImport = async () => {
     if (validStudents.length === 0) {
       setErrorMessage('ไม่มีนักเรียนที่ถูกต้องให้นำเข้า');
@@ -289,15 +309,19 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
     setErrorMessage(null);
     setInfoMessage(null);
 
-    const emails = validStudents
-      .map((student) => student.email?.trim())
-      .filter((email): email is string => Boolean(email));
+    const emails = validStudents.map((student) => resolveStudentEmail(student));
 
     try {
       const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === 'true' || !session?.token;
       let importedCount = validStudents.length;
+      let credentials: ImportStudentsSummary["credentials"] = [];
 
       if (useMockData) {
+        credentials = validStudents.map((student) => ({
+          studentId: student.studentId,
+          email: resolveStudentEmail(student),
+          password: generateTempPassword(),
+        }));
         await new Promise((resolve) => setTimeout(resolve, 1500));
       } else if (session?.token) {
         const result = await api.importStudents(session.token, {
@@ -312,11 +336,15 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
         if (typeof result.imported === 'number') {
           importedCount = result.imported;
         }
+
+        if (Array.isArray(result.credentials)) {
+          credentials = result.credentials;
+        }
       } else {
         throw new Error('ไม่พบโทเค็นสำหรับเรียกใช้งาน API');
       }
 
-      const summary: ImportStudentsSummary = { count: importedCount, emails };
+      const summary: ImportStudentsSummary = { count: importedCount, emails, credentials };
       setImportSummary(summary);
       setInfoMessage(`นำเข้านักเรียน ${importedCount} คนเรียบร้อยแล้ว`);
       setValidStudents([]);
@@ -446,6 +474,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                 classCode={classData.classCode}
                 importedCount={importSummary.count}
                 studentEmails={importSummary.emails}
+                credentials={importSummary.credentials}
               />
             </div>
           )}

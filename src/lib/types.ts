@@ -148,6 +148,21 @@ export interface ImportStudentsRequest {
   students: ImportStudentPayload[];
 }
 
+export interface ImportedStudentCredential {
+  studentId: string;
+  email: string;
+  password: string;
+}
+
+export interface ImportStudentsResponse {
+  success: boolean;
+  imported: number;
+  total?: number;
+  message?: string;
+  errors?: string[];
+  credentials?: ImportedStudentCredential[];
+}
+
 export interface SessionPayload {
   token: string;
   user: User;

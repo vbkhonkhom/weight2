@@ -6,7 +6,9 @@ import {
   type BodyMeasurements,
   type ClassStudentsResponse,
   type InstructorDashboardPayload,
+  type ImportStudentPayload,
   type ImportStudentsRequest,
+  type ImportStudentsResponse,
   type SessionPayload,
   type StudentDashboardPayload,
   type StandardPayload,
@@ -256,7 +258,7 @@ export const api = {
   },
 
   async importStudents(token: string, data: ImportStudentsRequest) {
-    return callApi<{ success: boolean; imported: number }>({
+    return callApi<ImportStudentsResponse>({
       action: "importStudents",
       method: "POST",
       token,
@@ -472,8 +474,35 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       return { success: true } as T;
     }
     case "importStudents": {
-      const students = (body?.students as unknown[]) ?? [];
-      return { success: true, imported: students.length } as T;
+      const students = (body?.students as ImportStudentPayload[]) ?? [];
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789";
+      const generatePassword = () => {
+        let output = "";
+        for (let i = 0; i < 6; i += 1) {
+          output += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+        }
+        return output;
+      };
+
+      const credentials = students.map((student) => {
+        const studentId = String(student?.studentId ?? "").trim() || `student${Math.random().toString(36).slice(2, 8)}`;
+        const email =
+          (student?.email && student.email.trim() !== "")
+            ? student.email.trim()
+            : `${studentId}@student.wth.ac.th`;
+        return {
+          studentId,
+          email,
+          password: generatePassword(),
+        };
+      });
+
+      return {
+        success: true,
+        imported: students.length,
+        total: students.length,
+        credentials,
+      } as T;
     }
     case "createRosterTemplate": {
       return {

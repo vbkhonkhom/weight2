@@ -396,6 +396,15 @@ function generateId() {
   return Utilities.getUuid().replace(/-/g, "");
 }
 
+function generateTempPassword() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789";
+  let password = "";
+  for (let i = 0; i < 6; i += 1) {
+    password += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+  }
+  return password;
+}
+
 function hashPassword(password) {
   const pepper = getProperty("PASSWORD_PEPPER");
   if (!pepper) throw new Error("PASSWORD_PEPPER script property is not set");
@@ -770,6 +779,15 @@ function importStudents(user, input) {
   // ตรวจสอบรูปแบบข้อมูลนักเรียน
   const validatedStudents = [];
   const errors = [];
+  const existingUsers = listUsers();
+  const existingEmails = new Set(
+    existingUsers
+      .map(userRecord => String(userRecord.email || "").trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const batchEmails = new Set();
+  const defaultEmailDomain =
+    getProperty("STUDENT_EMAIL_DOMAIN") || "student.wth.ac.th";
 
   students.forEach((student, index) => {
     const { studentId, firstName, lastName, email, gender, birthdate } = student;
@@ -781,21 +799,38 @@ function importStudents(user, input) {
       return;
     }
 
-    // ตรวจสอบรหัสนักศึกษาซ้ำ
-    const existingUser = listUsers().find(u => u.email === (email || `${studentId}@student.wth.ac.th`));
-    if (existingUser) {
-      errors.push(`แถวที่ ${rowNumber}: รหัสนักศึกษา "${studentId}" มีอยู่ในระบบแล้ว`);
+    const trimmedId = studentId.toString().trim();
+    const resolvedEmail =
+      (email && email.toString().trim()) || `${trimmedId}@${defaultEmailDomain}`;
+    const emailKey = resolvedEmail.toLowerCase();
+
+    if (existingEmails.has(emailKey)) {
+      errors.push(`แถวที่ ${rowNumber}: พบผู้ใช้ที่ใช้อีเมล "${resolvedEmail}" อยู่ในระบบแล้ว`);
       return;
     }
 
+    if (batchEmails.has(emailKey)) {
+      errors.push(`แถวที่ ${rowNumber}: อีเมล "${resolvedEmail}" ถูกใช้งานซ้ำในไฟล์นำเข้า`);
+      return;
+    }
+
+    if (validatedStudents.some(record => record.studentId === trimmedId)) {
+      errors.push(`แถวที่ ${rowNumber}: รหัสนักศึกษา "${trimmedId}" ถูกระบุซ้ำในไฟล์นำเข้า`);
+      return;
+    }
+
+    const tempPassword = generateTempPassword();
+
     validatedStudents.push({
-      studentId: studentId.toString().trim(),
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email || `${studentId}@student.wth.ac.th`,
-      gender: gender || "ไม่ระบุ",
-      birthdate: birthdate || "2000-01-01"
+      studentId: trimmedId,
+      firstName: firstName.toString().trim(),
+      lastName: lastName.toString().trim(),
+      email: resolvedEmail,
+      gender: (gender && gender.toString().trim()) || "ไม่ระบุ",
+      birthdate: (birthdate && birthdate.toString().trim()) || "2000-01-01",
+      password: tempPassword,
     });
+    batchEmails.add(emailKey);
   });
 
   // หากมีข้อผิดพลาด ให้ส่งกลับทันที
@@ -812,6 +847,7 @@ function importStudents(user, input) {
   // เพิ่มนักเรียนเข้าระบบ
   const now = new Date().toISOString();
   let importedCount = 0;
+  const importedCredentials = [];
 
   validatedStudents.forEach(student => {
     try {
@@ -820,7 +856,7 @@ function importStudents(user, input) {
         role: "student",
         full_name: `${student.firstName} ${student.lastName}`,
         email: student.email,
-        password_hash: hashPassword(student.studentId), // ใช้รหัสนักศึกษาเป็นรหัสผ่านเริ่มต้น
+        password_hash: hashPassword(student.password),
         gender: student.gender,
         birthdate: student.birthdate,
         class_id: classId,
@@ -830,6 +866,11 @@ function importStudents(user, input) {
 
       appendRow(SHEET_NAMES.USERS, HEADERS.Users, newUser);
       importedCount++;
+      importedCredentials.push({
+        studentId: student.studentId,
+        email: student.email,
+        password: student.password,
+      });
     } catch (error) {
       errors.push(`ไม่สามารถเพิ่มนักศึกษา "${student.firstName} ${student.lastName}" ได้: ${error.message}`);
     }
@@ -842,7 +883,8 @@ function importStudents(user, input) {
       : "ไม่สามารถนำเข้านักเรียนได้",
     errors: errors,
     imported: importedCount,
-    total: students.length
+    total: students.length,
+    credentials: importedCredentials,
   };
 }
 

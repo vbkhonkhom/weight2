@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -107,8 +107,6 @@ export function LoginForm() {
           เข้าสู่ระบบ
         </Button>
       </form>
-
-      <StudentQuickLogin />
     </div>
   );
 }
@@ -273,106 +271,3 @@ export function RegisterForm() {
   );
 }
 
-const DEFAULT_STUDENT_EMAIL_DOMAIN =
-  process.env.NEXT_PUBLIC_STUDENT_EMAIL_DOMAIN || "student.wth.ac.th";
-
-function StudentQuickLogin() {
-  const router = useRouter();
-  const { setSession } = useSession();
-  const [studentId, setStudentId] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string>();
-  const [info, setInfo] = useState<string>();
-  const [loading, setLoading] = useState(false);
-
-  const computedEmail = useMemo(() => {
-    const trimmedId = studentId.trim();
-    if (!trimmedId) {
-      return `studentId@${DEFAULT_STUDENT_EMAIL_DOMAIN}`;
-    }
-    return `${trimmedId}@${DEFAULT_STUDENT_EMAIL_DOMAIN}`;
-  }, [studentId]);
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(undefined);
-    const trimmedId = studentId.trim();
-    if (!trimmedId) {
-      setError("กรุณากรอกรหัสนักศึกษา");
-      return;
-    }
-
-    const passwordToUse = (password || studentId).trim();
-    const email = `${trimmedId}@${DEFAULT_STUDENT_EMAIL_DOMAIN}`;
-
-    try {
-      setLoading(true);
-      const session = await api.login({
-        email,
-        password: passwordToUse,
-      });
-      setSession(session);
-      setInfo(
-        `เข้าสู่ระบบสำเร็จด้วยบัญชี ${email}. กรุณาเปลี่ยนรหัสผ่านภายหลังเพื่อความปลอดภัย`,
-      );
-      router.push("/dashboard");
-    } catch (err) {
-      console.error(err);
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : "ไม่สามารถเข้าสู่ระบบด้วยรหัสนักศึกษาได้";
-      setError(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="rounded-2xl border border-dashed border-border/70 bg-surface px-4 py-5 text-sm text-muted">
-      <h3 className="text-base font-semibold text-primary">
-        หรือลองเข้าสู่ระบบด้วยรหัสนักศึกษา
-      </h3>
-      <p className="mt-1 text-xs text-muted">
-        สำหรับนักเรียนที่ถูกนำเข้าด้วยไฟล์ CSV หากครูไม่ได้ระบุอีเมล ระบบจะสร้างให้อัตโนมัติในรูปแบบ
-        <code className="mx-1 rounded bg-accent/10 px-2 py-0.5 text-[0.75rem] text-accent">
-          {computedEmail}
-        </code>
-        และรหัสผ่านเริ่มต้นคือรหัสนักศึกษา
-      </p>
-
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-        {error && <Alert message={error} />}
-        {info && <Alert variant="info" message={info} />}
-        <div>
-          <label className="mb-1 block text-xs font-medium text-primary">
-            รหัสนักศึกษา
-          </label>
-          <Input
-            value={studentId}
-            onChange={(event) => setStudentId(event.target.value)}
-            placeholder="เช่น 65012345"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-primary">
-            รหัสผ่าน (เว้นว่างหากใช้รหัสนักศึกษา)
-          </label>
-          <Input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="ใส่รหัสผ่านหากครูตั้งค่าไว้"
-          />
-        </div>
-        <Button type="submit" loading={loading} className="w-full">
-          เข้าสู่ระบบด้วยรหัสนักศึกษา
-        </Button>
-      </form>
-
-      <p className="mt-4 text-xs text-muted">
-        หากเข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบกับครูผู้สอนว่าอีเมลที่ใช้สมัครคืออะไร หรือทำการลงทะเบียนด้วยตนเองอีกครั้ง
-      </p>
-    </div>
-  );
-}
