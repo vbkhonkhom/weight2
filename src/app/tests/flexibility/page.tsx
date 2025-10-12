@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { TestForm } from "@/components/forms/test-form";
+import { useSession } from "@/providers/session-provider";
 
 const INSTRUCTIONS = [
   "อบอุ่นร่างกายและยืดกล้ามเนื้อก่อนทดสอบอย่างน้อย 5 นาที",
@@ -15,6 +17,25 @@ const INSTRUCTIONS = [
 
 export default function FlexibilityTestPage() {
   const router = useRouter();
+  const { session, isRestoring } = useSession();
+  const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
+
+  useEffect(() => {
+    if (isRestoring) {
+      return;
+    }
+    if (!session?.user && !useMockData) {
+      router.replace("/");
+      return;
+    }
+    if (!useMockData && session?.user?.role === "instructor") {
+      router.replace("/dashboard");
+    }
+  }, [isRestoring, session?.user, session?.user?.role, useMockData, router]);
+
+  if (!useMockData && (!session?.user || session.user.role === "instructor")) {
+    return null;
+  }
 
   return (
     <AppShell

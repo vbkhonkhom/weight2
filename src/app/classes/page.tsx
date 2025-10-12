@@ -227,7 +227,7 @@ export default function ClassesPage() {
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-2 text-xs">
                   <Button
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     onClick={() =>
                       setGuideState({

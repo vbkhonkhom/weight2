@@ -346,7 +346,9 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
       const summary: ImportStudentsSummary = { count: importedCount, emails, credentials };
       setImportSummary(summary);
-      setInfoMessage(`นำเข้านักเรียน ${importedCount} คนเรียบร้อยแล้ว`);
+      setInfoMessage(
+        `นำเข้านักเรียน ${importedCount} คนเรียบร้อยแล้ว${credentials.length ? " และส่งอีเมลแจ้งข้อมูลเข้าสู่ระบบให้ทุกคนแล้ว" : ""}`,
+      );
       setValidStudents([]);
       setInvalidStudents([]);
       setShowInvalid(false);

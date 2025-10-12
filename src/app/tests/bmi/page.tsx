@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ interface TestFormData {
 
 export default function BMITestPage() {
   const router = useRouter();
-  const { session } = useSession();
+  const { session, isRestoring } = useSession();
   const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
   const token = session?.token ?? (useMockData ? "mock-token" : undefined);
   const [formData, setFormData] = useState<TestFormData>({
@@ -32,6 +32,16 @@ export default function BMITestPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [successMessage, setSuccessMessage] = useState<string>();
+
+  useEffect(() => {
+    if (!isRestoring && session?.user?.role === "instructor") {
+      router.replace("/dashboard");
+    }
+  }, [isRestoring, session?.user?.role, router]);
+
+  if (!useMockData && session?.user?.role === "instructor") {
+    return null;
+  }
 
   const calculateBMI = () => {
     if (formData.weight <= 0 || formData.height <= 0) {

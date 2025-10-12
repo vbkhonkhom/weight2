@@ -23,12 +23,19 @@ export default function TestsPage() {
   const [activeTest, setActiveTest] = useState<TestType>("bmi");
 
   useEffect(() => {
-    if (!isRestoring && !session?.user) {
-      router.replace("/");
+    if (isRestoring) {
+      return;
     }
-  }, [session, isRestoring, router]);
+    if (!session?.user) {
+      router.replace("/");
+      return;
+    }
+    if (session.user.role === "instructor") {
+      router.replace("/dashboard");
+    }
+  }, [session?.user, isRestoring, router]);
 
-  if (!session?.user) {
+  if (!session?.user || session.user.role === "instructor") {
     return null;
   }
 

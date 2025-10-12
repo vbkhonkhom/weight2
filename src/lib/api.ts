@@ -6,6 +6,8 @@ import {
   type BodyMeasurements,
   type ClassStudentsResponse,
   type InstructorDashboardPayload,
+  type ChangePasswordPayload,
+  type ChangePasswordResponse,
   type ImportStudentPayload,
   type ImportStudentsRequest,
   type ImportStudentsResponse,
@@ -30,7 +32,7 @@ interface FetchArgs {
   query?: Record<string, string | number | undefined>;
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
     this.name = "ApiError";
@@ -92,12 +94,29 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
     throw new ApiError(payload || "Request failed", res.status);
   }
 
-  const payload = (await res.json()) as ApiResponse<T>;
-  if (!payload.success || payload.data === undefined || payload.data === null) {
-    throw new ApiError(payload.error ?? "Unknown API error");
+  const rawPayload = (await res.json()) as ApiResponse<T> & Record<string, unknown>;
+
+  if (!rawPayload.success) {
+    throw new ApiError(rawPayload.error ?? "Unknown API error");
   }
 
-  return payload.data;
+  if (rawPayload.data !== undefined && rawPayload.data !== null) {
+    return rawPayload.data;
+  }
+
+  const fallbackKeys = Object.keys(rawPayload).filter((key) =>
+    key !== "success" && key !== "data" && key !== "error"
+  );
+
+  if (fallbackKeys.length > 0) {
+    const fallback: Record<string, unknown> = {};
+    fallbackKeys.forEach((key) => {
+      fallback[key] = rawPayload[key];
+    });
+    return fallback as T;
+  }
+
+  return undefined as T;
 }
 
 export const api = {
@@ -266,6 +285,15 @@ export const api = {
     });
   },
 
+  async changePassword(token: string, payload: ChangePasswordPayload) {
+    return callApi<ChangePasswordResponse>({
+      action: "changePassword",
+      method: "POST",
+      token,
+      body: payload as unknown as Record<string, unknown>,
+    });
+  },
+
   async createStudentRosterSheet(
     token: string,
     data: { classId: string; className: string; classCode: string },
@@ -282,7 +310,7 @@ export const api = {
     });
   },
 
-  async listStandards(token: string) {
+  async listStandards(token?: string) {
     return callApi<StandardRow[]>({
       action: "standards",
       token,
@@ -502,6 +530,12 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
         imported: students.length,
         total: students.length,
         credentials,
+      } as T;
+    }
+    case "changePassword": {
+      return {
+        success: true,
+        message: "อัปเดตรหัสผ่าน (mock) แล้ว",
       } as T;
     }
     case "createRosterTemplate": {

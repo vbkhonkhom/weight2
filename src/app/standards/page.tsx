@@ -1,130 +1,258 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import useSWR from "swr";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Alert } from "@/components/ui/alert";
 import { useSession } from "@/providers/session-provider";
+import { api } from "@/lib/api";
+import type { StandardPayload, StandardRow, TestType } from "@/lib/types";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-// Standards management data structure
-interface Standard {
-  id: string;
-  testType: "bmi" | "flexibility" | "strength" | "endurance";
-  ageGroup: string;
+const TEST_TYPE_ORDER: TestType[] = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
+
+const TEST_TYPE_DETAILS: Record<
+  TestType,
+  { label: string; unit: string; description: string }
+> = {
+  bmi: {
+    label: "BMI",
+    unit: "kg/m²",
+    description: "ดัชนีมวลกายเพื่อประเมินน้ำหนักตัวเทียบกับส่วนสูง",
+  },
+  sit_and_reach: {
+    label: "นั่งงอตัวเอื้อมไปข้างหน้า",
+    unit: "cm",
+    description: "ทดสอบความยืดหยุ่นช่วงลำตัวและกล้ามเนื้อบริเวณเอ็นร้อยหวาย",
+  },
+  hand_grip: {
+    label: "แรงบีบมือ",
+    unit: "kg",
+    description: "ใช้เครื่องวัดแรงบีบเพื่อประเมินกำลังกล้ามเนื้อมือและปลายแขน",
+  },
+  chair_stand: {
+    label: "ลุกนั่งเก้าอี้",
+    unit: "ครั้ง",
+    description: "ทดสอบกำลังกล้ามเนื้อขาโดยนับจำนวนครั้งในการลุก-นั่งในเวลาที่กำหนด",
+  },
+  step_up: {
+    label: "ก้าวขึ้นลงแท่น",
+    unit: "คะแนน",
+    description: "ประเมินความทนทานของระบบไหลเวียนโลหิตด้วยแบบทดสอบ Step Test",
+  },
+};
+
+const FILTER_OPTIONS: Array<{ value: "all" | TestType; label: string }> = [
+  { value: "all", label: "ทั้งหมด" },
+  ...TEST_TYPE_ORDER.map((value) => ({
+    value,
+    label: TEST_TYPE_DETAILS[value].label,
+  })),
+];
+
+const CATEGORY_PRIORITY = [
+  "ยอดเยี่ยม",
+  "ดีเยี่ยม",
+  "ดีมาก",
+  "ดี",
+  "ค่อนข้างดี",
+  "ปานกลาง",
+  "ต่ำกว่าปกติ",
+  "ต่ำ",
+  "ต้องปรับปรุง",
+  "ควรปรับปรุง",
+];
+
+const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
+
+type StandardsGroup = {
+  key: string;
+  testType: TestType;
   gender: "male" | "female";
-  excellent: { min: number; max: number };
-  good: { min: number; max: number };
-  average: { min: number; max: number };
-  belowAverage: { min: number; max: number };
-  poor: { min: number; max: number };
-  unit: string;
-  description: string;
+  ageMin: number;
+  ageMax: number;
+  rows: StandardRow[];
+};
+
+function getCategoryRank(category: string) {
+  const index = CATEGORY_PRIORITY.findIndex((priority) =>
+    category.toLowerCase().includes(priority.toLowerCase()),
+  );
+  return index === -1 ? CATEGORY_PRIORITY.length : index;
 }
 
-const mockStandards: Standard[] = [
-  {
-    id: "bmi-18-25-male",
-    testType: "bmi",
-    ageGroup: "18-25",
-    gender: "male",
-    excellent: { min: 18.5, max: 22.9 },
-    good: { min: 23.0, max: 24.9 },
-    average: { min: 25.0, max: 29.9 },
-    belowAverage: { min: 30.0, max: 34.9 },
-    poor: { min: 35.0, max: 999 },
-    unit: "kg/m²",
-    description: "ดัชนีมวลกายสำหรับชายอายุ 18-25 ปี"
-  },
-  {
-    id: "flexibility-18-25-female",
-    testType: "flexibility",
-    ageGroup: "18-25",
-    gender: "female",
-    excellent: { min: 15, max: 999 },
-    good: { min: 12, max: 14 },
-    average: { min: 8, max: 11 },
-    belowAverage: { min: 4, max: 7 },
-    poor: { min: 0, max: 3 },
-    unit: "cm",
-    description: "ความยืดหยุ่นสำหรับหญิงอายุ 18-25 ปี"
+function getCategoryStyle(category: string) {
+  const normalized = category.toLowerCase();
+  if (normalized.includes("น้ำหนักปกติ") || normalized.includes("สมส่วน")) {
+    return "bg-blue-100 text-blue-700 border-blue-200";
   }
-];
+  if (normalized.includes("น้ำหนักเกิน") || normalized.includes("ค่อนข้างอ้วน")) {
+    return "bg-amber-100 text-amber-700 border-amber-200";
+  }
+  if (normalized.includes("โรคอ้วน") || normalized.includes("อ้วน")) {
+    return "bg-rose-100 text-rose-700 border-rose-200";
+  }
+  if (normalized.includes("น้ำหนักต่ำ")) {
+    return "bg-orange-100 text-orange-700 border-orange-200";
+  }
+  if (normalized.includes("ยอด") || normalized.includes("เยี่ยม")) {
+    return "bg-emerald-100 text-emerald-700 border-emerald-200";
+  }
+  if (normalized.includes("ดี")) {
+    return "bg-blue-100 text-blue-700 border-blue-200";
+  }
+  if (normalized.includes("ปานกลาง")) {
+    return "bg-amber-100 text-amber-700 border-amber-200";
+  }
+  if (normalized.includes("ต่ำ") || normalized.includes("ค่อนข้าง")) {
+    return "bg-orange-100 text-orange-700 border-orange-200";
+  }
+  if (normalized.includes("ต้อง") || normalized.includes("ปรับปรุง")) {
+    return "bg-rose-100 text-rose-700 border-rose-200";
+  }
+  return "bg-slate-100 text-slate-700 border-slate-200";
+}
+
+function formatRange(row: StandardRow, unit: string) {
+  const { minValue, maxValue, comparison } = row;
+  if (minValue != null && maxValue != null) {
+    if (minValue === maxValue) {
+      return `${minValue} ${unit}`.trim();
+    }
+    return `${minValue} - ${maxValue} ${unit}`.trim();
+  }
+
+  if (minValue != null) {
+    return comparison === "threshold"
+      ? `≥ ${minValue} ${unit}`.trim()
+      : `${minValue}+ ${unit}`.trim();
+  }
+
+  if (maxValue != null) {
+    return comparison === "threshold"
+      ? `≤ ${maxValue} ${unit}`.trim()
+      : `0 - ${maxValue} ${unit}`.trim();
+  }
+
+  return `ไม่มีข้อมูล`;
+}
+
+function genderLabel(gender: "male" | "female") {
+  return gender === "male" ? "ชาย" : "หญิง";
+}
 
 export default function StandardsPage() {
   const router = useRouter();
   const { session } = useSession();
-  const [selectedTestType, setSelectedTestType] = useState<string>("all");
-  const [editingStandard, setEditingStandard] = useState<Standard | null>(null);
-  const [isCreateMode, setIsCreateMode] = useState(false);
+  const [selectedTestType, setSelectedTestType] = useState<"all" | TestType>("all");
+  const canEdit = session?.user?.role === "instructor";
+  const [editingGroup, setEditingGroup] = useState<StandardsGroup | null>(null);
+  const [selectedStandardId, setSelectedStandardId] = useState<string | null>(null);
+  const [formState, setFormState] = useState<{
+    testType: TestType;
+    gender: "male" | "female";
+    ageMin: string;
+    ageMax: string;
+    category: string;
+    comparison: "range" | "threshold";
+    minValue: string;
+    maxValue: string;
+  }>();
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const testTypes = [
-    { value: "all", label: "ทั้งหมด" },
-    { value: "bmi", label: "BMI" },
-    { value: "flexibility", label: "ความยืดหยุ่น" },
-    { value: "strength", label: "กำลังกล้ามเนื้อ" },
-    { value: "endurance", label: "ความอดทน" }
-  ];
+  const swrKey = session?.token || useMockData ? ["standards", session?.token ?? "public"] : null;
+  const { data, isLoading, error, mutate } = useSWR(
+    swrKey,
+    async ([, token]) => api.listStandards(token === "public" ? undefined : token),
+    { revalidateOnFocus: false },
+  );
 
-  const filteredStandards = selectedTestType === "all" 
-    ? mockStandards 
-    : mockStandards.filter(s => s.testType === selectedTestType);
-
-  const getTestTypeLabel = (testType: string) => {
-    const type = testTypes.find(t => t.value === testType);
-    return type ? type.label : testType;
-  };
-
-  const getGenderLabel = (gender: string) => {
-    return gender === "male" ? "ชาย" : "หญิง";
-  };
-
-  const getRatingColor = (rating: string) => {
-    switch (rating) {
-      case "excellent": return "bg-green-100 text-green-800 border-green-200";
-      case "good": return "bg-blue-100 text-blue-800 border-blue-200";
-      case "average": return "bg-yellow-100 text-yellow-800 border-yellow-200";
-      case "belowAverage": return "bg-orange-100 text-orange-800 border-orange-200";
-      case "poor": return "bg-red-100 text-red-800 border-red-200";
-      default: return "bg-gray-100 text-gray-800 border-gray-200";
+  const filteredStandards = useMemo(() => {
+    const source = data ?? [];
+    if (selectedTestType === "all") {
+      return source;
     }
-  };
+    return source.filter((row) => row.testType === selectedTestType);
+  }, [data, selectedTestType]);
 
-  const getRatingLabel = (rating: string) => {
-    switch (rating) {
-      case "excellent": return "ดีเยี่ยม";
-      case "good": return "ดี";
-      case "average": return "ปานกลาง";
-      case "belowAverage": return "ต่ำกว่าปกติ";
-      case "poor": return "ต้องปรับปรุง";
-      default: return rating;
-    }
+  const groupedStandards = useMemo(() => {
+    const groups = new Map<string, StandardsGroup>();
+
+    filteredStandards.forEach((row) => {
+      const key = `${row.testType}-${row.gender}-${row.ageMin}-${row.ageMax}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          testType: row.testType,
+          gender: row.gender,
+          ageMin: row.ageMin,
+          ageMax: row.ageMax,
+          rows: [],
+        });
+      }
+      groups.get(key)?.rows.push(row);
+    });
+
+    return Array.from(groups.values())
+      .map((group) => ({
+        ...group,
+        rows: group.rows
+          .slice()
+          .sort((a, b) => getCategoryRank(a.category) - getCategoryRank(b.category)),
+      }))
+      .sort((a, b) => {
+        const typeDiff =
+          TEST_TYPE_ORDER.indexOf(a.testType) - TEST_TYPE_ORDER.indexOf(b.testType);
+        if (typeDiff !== 0) return typeDiff;
+        if (a.gender !== b.gender) return a.gender === "male" ? -1 : 1;
+        if (a.ageMin !== b.ageMin) return a.ageMin - b.ageMin;
+        return a.ageMax - b.ageMax;
+      });
+  }, [filteredStandards]);
+
+  const loadRowIntoForm = (group: StandardsGroup, row: StandardRow) => {
+    setFormState({
+      testType: group.testType,
+      gender: group.gender,
+      ageMin: String(group.ageMin),
+      ageMax: String(group.ageMax),
+      category: row.category,
+      comparison: row.comparison,
+      minValue: row.minValue != null ? String(row.minValue) : "",
+      maxValue: row.maxValue != null ? String(row.maxValue) : "",
+    });
   };
 
   return (
-    <AppShell 
-      title="เกณฑ์มาตรฐาน" 
-      description="จัดการเกณฑ์การประเมินผลการทดสอบสมรรถภาพกาย"
+    <AppShell
+      title="เกณฑ์มาตรฐาน"
+      description="ดูเกณฑ์ประเมินสำหรับการทดสอบสมรรถภาพกายและสัดส่วนร่างกาย"
       actions={
-        <div className="flex items-center gap-3">
-          <select 
+        <div className="flex flex-wrap items-center gap-3">
+          <select
             value={selectedTestType}
-            onChange={(e) => setSelectedTestType(e.target.value)}
-            className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
+            onChange={(event) => setSelectedTestType(event.target.value as "all" | TestType)}
+            className="min-w-[160px] rounded-full border border-border px-3 py-2 text-sm"
           >
-            {testTypes.map(type => (
-              <option key={type.value} value={type.value}>
-                {type.label}
+            {FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
               </option>
             ))}
           </select>
-          {session?.user?.role === "instructor" && (
-            <Button onClick={() => setIsCreateMode(true)}>
-              + เพิ่มเกณฑ์ใหม่
-            </Button>
-          )}
           <Button variant="secondary" onClick={() => router.back()}>
             กลับ
           </Button>
@@ -132,147 +260,415 @@ export default function StandardsPage() {
       }
     >
       <div className="space-y-6">
-        {/* Standards List */}
-        <div className="grid grid-cols-1 gap-6">
-          {filteredStandards.map((standard) => (
-            <Card key={standard.id} className="p-6">
-              <div className="flex justify-between items-start mb-4">
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">
-                    {getTestTypeLabel(standard.testType)} - {getGenderLabel(standard.gender)} ({standard.ageGroup} ปี)
-                  </h3>
-                  <p className="text-sm text-gray-600 mt-1">{standard.description}</p>
-                </div>
-                {session?.user?.role === "instructor" && (
-                  <div className="flex gap-2">
-                    <Button variant="ghost" onClick={() => setEditingStandard(standard)}>
-                      แก้ไข
-                    </Button>
-                  </div>
-                )}
-              </div>
+        {error && (
+          <Alert
+            variant="error"
+            message={error instanceof Error ? error.message : "ไม่สามารถโหลดเกณฑ์มาตรฐานได้"}
+          />
+        )}
 
-              {/* Rating Scale */}
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-                {Object.entries({
-                  excellent: standard.excellent,
-                  good: standard.good,
-                  average: standard.average,
-                  belowAverage: standard.belowAverage,
-                  poor: standard.poor
-                }).map(([rating, range]) => (
-                  <div 
-                    key={rating}
-                    className={`p-3 rounded-lg border text-center ${getRatingColor(rating)}`}
-                  >
-                    <div className="font-semibold text-sm mb-1">
-                      {getRatingLabel(rating)}
-                    </div>
-                    <div className="text-xs">
-                      {range.max === 999 ? `${range.min}+ ${standard.unit}` : 
-                       range.min === range.max ? `${range.min} ${standard.unit}` :
-                       `${range.min}-${range.max} ${standard.unit}`}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          ))}
-        </div>
+        {isLoading && (
+          <div className="grid gap-4 md:grid-cols-2">
+            {[...Array(4)].map((_, index) => (
+              <Card
+                key={`skeleton-${index}`}
+                className="h-48 animate-pulse rounded-3xl border border-border/60 bg-surface"
+              />
+            ))}
+          </div>
+        )}
 
-        {filteredStandards.length === 0 && (
-          <Card className="p-8">
-            <div className="text-center text-gray-500">
-              <div className="text-4xl mb-2">📋</div>
-              <p>ไม่พบเกณฑ์มาตรฐานสำหรับการทดสอบนี้</p>
-            </div>
+        {!isLoading && groupedStandards.length === 0 && (
+          <Card className="rounded-3xl border border-border/60 bg-surface p-10 text-center text-muted">
+            ยังไม่มีเกณฑ์สำหรับการทดสอบนี้
           </Card>
         )}
-      </div>
 
-      {/* Create/Edit Modal placeholder */}
-      {(isCreateMode || editingStandard) && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
-            <h2 className="text-xl font-semibold mb-4">
-              {isCreateMode ? "เพิ่มเกณฑ์ใหม่" : "แก้ไขเกณฑ์"}
-            </h2>
-            
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    ประเภทการทดสอบ
-                  </label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg">
-                    <option value="bmi">BMI</option>
-                    <option value="flexibility">ความยืดหยุ่น</option>
-                    <option value="strength">กำลังกล้ามเนื้อ</option>
-                    <option value="endurance">ความอดทน</option>
-                  </select>
+        <div className="grid gap-6 md:grid-cols-2">
+          {groupedStandards.map((group) => {
+            const details = TEST_TYPE_DETAILS[group.testType];
+            const ageLabel =
+              group.ageMin === group.ageMax
+                ? `${group.ageMin} ปี`
+                : `${group.ageMin}-${group.ageMax} ปี`;
+            return (
+              <Card
+                key={group.key}
+                className="space-y-4 rounded-3xl border border-border/70 bg-white p-6 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-semibold text-primary">
+                      {details.label} - {genderLabel(group.gender)} ({ageLabel})
+                    </h2>
+                    <p className="text-sm text-muted">{details.description}</p>
+                  </div>
+                  {canEdit && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={() => {
+                        const baseRow = group.rows[0];
+                        setEditingGroup(group);
+                        setSelectedStandardId(baseRow.id);
+                        loadRowIntoForm(group, baseRow);
+                        setDialogError(null);
+                      }}
+                    >
+                      แก้ไข
+                    </Button>
+                  )}
                 </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    เพศ
-                  </label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg">
-                    <option value="male">ชาย</option>
-                    <option value="female">หญิง</option>
-                  </select>
-                </div>
-              </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  ช่วงอายุ
-                </label>
-                <Input placeholder="เช่น 18-25" />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  คำอธิบาย
-                </label>
-                <Textarea placeholder="คำอธิบายเกณฑ์การประเมิน" />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  ช่วงเกณฑ์การประเมิน
-                </label>
-                <div className="space-y-3">
-                  {["excellent", "good", "average", "belowAverage", "poor"].map((rating) => (
-                    <div key={rating} className="grid grid-cols-4 gap-2 items-center">
-                      <label className="text-sm font-medium">
-                        {getRatingLabel(rating)}:
-                      </label>
-                      <Input placeholder="ค่าต่ำสุด" />
-                      <Input placeholder="ค่าสูงสุด" />
-                      <Input placeholder="หน่วย" />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {group.rows.map((row) => (
+                    <div
+                      key={row.id}
+                      className={`rounded-2xl border px-4 py-3 text-sm ${getCategoryStyle(row.category)}`}
+                    >
+                      <p className="font-semibold">{row.category}</p>
+                      <p className="text-xs opacity-80">
+                        {formatRange(row, details.unit)}
+                      </p>
                     </div>
                   ))}
                 </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3 mt-6">
-              <Button 
-                variant="secondary" 
-                onClick={() => {
-                  setIsCreateMode(false);
-                  setEditingStandard(null);
-                }}
-              >
-                ยกเลิก
-              </Button>
-              <Button>
-                {isCreateMode ? "สร้าง" : "บันทึก"}
-              </Button>
-            </div>
-          </Card>
+              </Card>
+            );
+          })}
         </div>
-      )}
+      </div>
+
+      <Dialog
+        open={Boolean(editingGroup)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditingGroup(null);
+            setSelectedStandardId(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>แก้ไขเกณฑ์มาตรฐาน</DialogTitle>
+            <DialogDescription>
+              กำหนดช่วงอายุและค่าเกณฑ์การประเมินสำหรับการทดสอบสมรรถภาพกายในแต่ละหมวดหมู่
+            </DialogDescription>
+          </DialogHeader>
+          {dialogError && <Alert variant="error" message={dialogError} />}
+          {editingGroup && selectedStandardId && formState && (
+            <form
+              className="space-y-4"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+
+                  const tokenForRequests =
+                    session?.token ?? (useMockData ? "mock-token" : undefined);
+                  if (!tokenForRequests) {
+                    setDialogError("ต้องเข้าสู่ระบบก่อนจึงจะปรับปรุงข้อมูลได้");
+                    return;
+                  }
+
+                  const ageMin = Number(formState.ageMin);
+                  const ageMax = Number(formState.ageMax);
+                  if (Number.isNaN(ageMin) || Number.isNaN(ageMax)) {
+                    setDialogError("กรุณาระบุช่วงอายุให้เป็นตัวเลข");
+                    return;
+                  }
+                  if (ageMin > ageMax) {
+                    setDialogError("อายุต่ำสุดต้องไม่มากกว่าอายุสูงสุด");
+                    return;
+                  }
+
+                  const minValue =
+                    formState.minValue.trim() === "" ? null : Number(formState.minValue);
+                  const maxValue =
+                    formState.maxValue.trim() === "" ? null : Number(formState.maxValue);
+
+                  if (
+                    (formState.minValue.trim() !== "" && Number.isNaN(minValue)) ||
+                    (formState.maxValue.trim() !== "" && Number.isNaN(maxValue))
+                  ) {
+                    setDialogError("ค่าต่ำสุดและค่าสูงสุดต้องเป็นตัวเลข");
+                    return;
+                  }
+
+                  const normalizeNumber = (value: number | null | undefined) =>
+                    value === undefined ? null : value;
+
+                  setDialogError(null);
+                  setSaving(true);
+                  try {
+                    const targetRow =
+                      editingGroup.rows.find((row) => row.id === selectedStandardId) ?? null;
+                    if (!targetRow) {
+                      setDialogError("ไม่พบรายการที่ต้องการแก้ไข");
+                      return;
+                    }
+
+                    const updates = editingGroup.rows
+                      .map((row) => {
+                        const isSelected = row.id === selectedStandardId;
+                        const payload: StandardPayload & { id: string } = {
+                          id: row.id,
+                          testType: formState.testType,
+                          gender: formState.gender,
+                          ageMin,
+                          ageMax,
+                          category: isSelected
+                            ? formState.category.trim() || row.category
+                            : row.category,
+                          minValue: isSelected ? minValue : normalizeNumber(row.minValue),
+                          maxValue: isSelected ? maxValue : normalizeNumber(row.maxValue),
+                          comparison: isSelected ? formState.comparison : row.comparison,
+                        };
+
+                        const changed =
+                          row.testType !== payload.testType ||
+                          row.gender !== payload.gender ||
+                          row.ageMin !== payload.ageMin ||
+                          row.ageMax !== payload.ageMax ||
+                          row.category !== payload.category ||
+                          (normalizeNumber(row.minValue) ?? null) !== (payload.minValue ?? null) ||
+                          (normalizeNumber(row.maxValue) ?? null) !== (payload.maxValue ?? null) ||
+                          row.comparison !== payload.comparison;
+
+                        return { payload, changed };
+                      })
+                      .filter(({ changed }) => changed);
+
+                    if (updates.length === 0) {
+                      setEditingGroup(null);
+                      setSelectedStandardId(null);
+                      return;
+                    }
+
+                    for (const { payload } of updates) {
+                      await api.updateStandard(tokenForRequests, payload);
+                    }
+
+                    const listToken =
+                      tokenForRequests === "mock-token" && !session?.token
+                        ? undefined
+                        : session?.token ?? tokenForRequests;
+
+                    await mutate(
+                      async () => api.listStandards(listToken),
+                      { revalidate: false },
+                    );
+                    setEditingGroup(null);
+                    setSelectedStandardId(null);
+                  } catch (err) {
+                    setDialogError(
+                      err instanceof Error ? err.message : "ไม่สามารถบันทึกเกณฑ์มาตรฐานได้",
+                    );
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">
+                    เลือกหมวดหมู่ที่ต้องแก้ไข
+                  </label>
+                  <Select
+                    value={selectedStandardId}
+                    onChange={(event) => {
+                      const nextId = event.target.value;
+                      setSelectedStandardId(nextId);
+                      const nextRow =
+                        editingGroup.rows.find((row) => row.id === nextId) ?? editingGroup.rows[0];
+                      loadRowIntoForm(editingGroup, nextRow);
+                    }}
+                  >
+                    {editingGroup.rows.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.category}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">
+                    ประเภทการทดสอบ
+                  </label>
+                  <Select
+                    value={formState.testType}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              testType: event.target.value as TestType,
+                            }
+                          : prev,
+                      )
+                    }
+                  >
+                    {TEST_TYPE_ORDER.map((type) => (
+                      <option key={type} value={type}>
+                        {TEST_TYPE_DETAILS[type].label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">เพศ</label>
+                  <Select
+                    value={formState.gender}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              gender: event.target.value as "male" | "female",
+                            }
+                          : prev,
+                      )
+                    }
+                  >
+                    <option value="male">ชาย</option>
+                    <option value="female">หญิง</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">อายุต่ำสุด</label>
+                  <Input
+                    value={formState.ageMin}
+                    type="number"
+                    min={0}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              ageMin: event.target.value,
+                            }
+                          : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">อายุสูงสุด</label>
+                  <Input
+                    value={formState.ageMax}
+                    type="number"
+                    min={0}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              ageMax: event.target.value,
+                            }
+                          : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">
+                    หมวดหมู่ผลการประเมิน
+                  </label>
+                  <Input
+                    value={formState.category}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              category: event.target.value,
+                            }
+                          : prev,
+                      )
+                    }
+                    placeholder="เช่น ดี, ปานกลาง, ต้องปรับปรุง"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">
+                    รูปแบบการเปรียบเทียบ
+                  </label>
+                  <Select
+                    value={formState.comparison}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              comparison: event.target.value as "range" | "threshold",
+                            }
+                          : prev,
+                      )
+                    }
+                  >
+                    <option value="range">อยู่ระหว่างค่า Min - Max</option>
+                    <option value="threshold">ค่าอ้างอิงเดียว</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">
+                    ค่าต่ำสุด (Min)
+                  </label>
+                  <Input
+                    value={formState.minValue}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              minValue: event.target.value,
+                            }
+                          : prev,
+                      )
+                    }
+                    placeholder="เช่น 18.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-primary">
+                    ค่าสูงสุด (Max)
+                  </label>
+                  <Input
+                    value={formState.maxValue}
+                    onChange={(event) =>
+                      setFormState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              maxValue: event.target.value,
+                            }
+                          : prev,
+                      )
+                    }
+                    placeholder="เว้นว่างได้หากไม่มีค่าสูงสุด"
+                  />
+                </div>
+              </div>
+
+              <DialogFooter className="pt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setEditingGroup(null);
+                    setSelectedStandardId(null);
+                  }}
+                  disabled={saving}
+                >
+                  ยกเลิก
+                </Button>
+                <Button type="submit" loading={saving}>
+                  บันทึก
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

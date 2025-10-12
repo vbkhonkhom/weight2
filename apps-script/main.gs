@@ -320,6 +320,13 @@ function handleRequest(method, e) {
           ),
         );
 
+      case "changePassword":
+        return respond(
+          requireAuth(token, null, (user) =>
+            changePassword(user, payload),
+          ),
+        );
+
       default:
         return respondError(`Unsupported action: ${action}`, 404);
     }
@@ -403,6 +410,47 @@ function generateTempPassword() {
     password += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
   }
   return password;
+}
+
+function sendStudentCredentialEmail(student, klass, instructor) {
+  const appBaseUrl = getProperty("APP_BASE_URL") || "https://wthfitness.app";
+  const senderName = getProperty("EMAIL_SENDER_NAME") || "WTH Fitness App";
+  const instructorName = instructor?.full_name || instructor?.fullName || "ครูผู้สอน";
+  const className = klass?.class_name || klass?.className || klass?.class_code || "";
+  const loginUrl = appBaseUrl.startsWith("http") ? appBaseUrl : `https://${appBaseUrl}`;
+  const subject = `บัญชีเข้าใช้งาน WTH Fitness App (${className})`;
+  const plainBody =
+    `สวัสดี ${student.firstName} ${student.lastName}\n\n` +
+    `ครู ${instructorName} ได้สร้างบัญชีเข้าใช้งาน WTH Fitness App ให้กับคุณสำหรับชั้นเรียน ${className}.\n\n` +
+    `อีเมล: ${student.email}\n` +
+    `รหัสผ่านชั่วคราว: ${student.password}\n\n` +
+    `เข้าสู่ระบบที่: ${loginUrl}\n\n` +
+    `กรุณาเข้าสู่ระบบและเปลี่ยนรหัสผ่านของคุณทันทีเพื่อความปลอดภัย หากไม่สามารถเข้าสู่ระบบได้ให้ติดต่อครูผู้สอนครับ/ค่ะ`;
+
+  const htmlBody = `
+    <p>สวัสดี <strong>${student.firstName} ${student.lastName}</strong>,</p>
+    <p>ครู <strong>${instructorName}</strong> ได้สร้างบัญชี WTH Fitness App ให้กับคุณสำหรับชั้นเรียน <strong>${className}</strong>.</p>
+    <p>
+      <strong>อีเมล:</strong> ${student.email}<br/>
+      <strong>รหัสผ่านชั่วคราว:</strong> ${student.password}
+    </p>
+    <p>
+      <a href="${loginUrl}" target="_blank" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:6px;">เข้าสู่ระบบ WTH Fitness App</a>
+    </p>
+    <p>กรุณาเข้าสู่ระบบและเปลี่ยนรหัสผ่านทันทีเพื่อความปลอดภัย หากพบปัญหาให้ติดต่อครูผู้สอน</p>
+    <p>ขอบคุณ,<br/>${senderName}</p>
+  `;
+
+  try {
+    GmailApp.sendEmail(student.email, subject, plainBody, {
+      name: senderName,
+      htmlBody,
+    });
+    return true;
+  } catch (error) {
+    Logger.log(`ส่งอีเมลแจ้งรหัสผ่านให้ ${student.email} ไม่สำเร็จ: ${error.message}`);
+    return false;
+  }
 }
 
 function hashPassword(password) {
@@ -871,6 +919,10 @@ function importStudents(user, input) {
         email: student.email,
         password: student.password,
       });
+      const emailSent = sendStudentCredentialEmail(student, klass, user);
+      if (!emailSent) {
+        errors.push(`ส่งอีเมลแจ้งบัญชีให้ ${student.email} ไม่สำเร็จ กรุณาแจ้งรหัสผ่านด้วยตนเอง`);
+      }
     } catch (error) {
       errors.push(`ไม่สามารถเพิ่มนักศึกษา "${student.firstName} ${student.lastName}" ได้: ${error.message}`);
     }
@@ -886,6 +938,50 @@ function importStudents(user, input) {
     total: students.length,
     credentials: importedCredentials,
   };
+}
+
+function changePassword(user, input) {
+  const currentPassword = String(input?.currentPassword || "").trim();
+  const newPassword = String(input?.newPassword || "").trim();
+
+  if (!currentPassword || !newPassword) {
+    throw new Error("กรุณากรอกรหัสผ่านให้ครบถ้วน");
+  }
+  if (newPassword.length < 8) {
+    throw new Error("รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร");
+  }
+  if (currentPassword === newPassword) {
+    throw new Error("รหัสผ่านใหม่ต้องแตกต่างจากรหัสผ่านเดิม");
+  }
+
+  const users = listUsers();
+  const record = users.find((row) => row.id === user.id);
+  if (!record) {
+    throw new Error("ไม่พบข้อมูลผู้ใช้");
+  }
+
+  if (!verifyPassword(currentPassword, record.password_hash)) {
+    throw new Error("รหัสผ่านเดิมไม่ถูกต้อง");
+  }
+
+  const sheet = getSheet(SHEET_NAMES.USERS);
+  const headers = HEADERS.Users;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) throw new Error("ไม่พบข้อมูลผู้ใช้");
+
+  const range = sheet.getRange(2, 1, lastRow - 1, headers.length);
+  const values = range.getValues();
+
+  for (let i = 0; i < values.length; i++) {
+    if (values[i][0] === user.id) {
+      values[i][4] = hashPassword(newPassword); // password_hash
+      values[i][9] = new Date().toISOString(); // updated_at
+      sheet.getRange(i + 2, 1, 1, headers.length).setValues([values[i]]);
+      return { success: true, message: "อัปเดตรหัสผ่านเรียบร้อยแล้ว" };
+    }
+  }
+
+  throw new Error("ไม่พบข้อมูลผู้ใช้");
 }
 
 function recordTest(user, input) {
