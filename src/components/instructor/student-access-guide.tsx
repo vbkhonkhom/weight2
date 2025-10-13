@@ -152,14 +152,14 @@ export function StudentAccessGuide({
         />
 
         {typeof importedCount === "number" && (
-          <div className="rounded-2xl bg-white/80 px-4 py-3 text-muted">
+          <div className="rounded-2xl bg-surface-muted px-4 py-3 text-subtle">
             นำเข้านักเรียนสำเร็จแล้ว {importedCount} คน
             {" • "}
             แชร์ขั้นตอนด้านล่างเพื่อให้ทุกคนเข้าใช้งานได้
           </div>
         )}
 
-        <div className="rounded-2xl border border-border/60 bg-white px-4 py-4 text-sm text-muted">
+        <div className="rounded-2xl border border-border-strong/80 bg-surface-elevated px-4 py-4 text-sm text-subtle">
           <ol className="list-decimal space-y-2 pl-5">
             <li>ให้นักเรียนเปิดหน้า WTH Fitness App แล้วเลือกปุ่ม “เข้าสู่ระบบ”</li>
             <li>ใช้อีเมลและรหัสผ่านชั่วคราวที่ได้รับจากครู (ดูรายการบัญชีด้านล่างหรือไฟล์ CSV)</li>

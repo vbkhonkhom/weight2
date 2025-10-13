@@ -11,7 +11,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-lg border border-gray-200 bg-white shadow-sm",
+        "rounded-xl border border-border bg-surface-strong shadow-soft hover:shadow-medium transition-all duration-200",
         className,
       )}
       {...props}
@@ -40,11 +40,11 @@ export function CardHeader({
 
   return (
     <div
-      className={cn("p-6 pb-0", className)}
+      className={cn("p-4 sm:p-6 pb-0", className)}
       {...props}
     >
       {hasStructuredContent ? (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             {title &&
               (typeof title === "string" ? (
@@ -76,7 +76,7 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn("text-lg font-semibold leading-none tracking-tight", className)}
+      className={cn("text-lg font-semibold leading-tight tracking-tight text-primary", className)}
       {...props}
     >
       {children}
@@ -91,7 +91,7 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-sm text-gray-500", className)}
+      className={cn("text-sm text-muted leading-relaxed", className)}
       {...props}
     >
       {children}
@@ -106,7 +106,7 @@ export function CardContent({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("p-6 pt-0", className)}
+      className={cn("p-4 sm:p-6 pt-0", className)}
       {...props}
     >
       {children}
@@ -121,7 +121,7 @@ export function CardFooter({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex items-center p-6 pt-0", className)}
+      className={cn("flex items-center p-4 sm:p-6 pt-0", className)}
       {...props}
     >
       {children}

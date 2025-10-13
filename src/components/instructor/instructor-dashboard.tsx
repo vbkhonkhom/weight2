@@ -5,6 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users, BookOpen, Settings, Plus, Ruler } from "lucide-react";
+import { AnalyticsHighlights, type DrilldownType } from "./analytics-highlights";
+import { PerformanceComparisonPanel } from "./performance-comparison-panel";
+import { AlertsPanel } from "./alerts-panel";
+import { DrilldownDialog } from "./drilldown-dialog";
 import { ClassCard } from "./class-card";
 import { CreateClassDialog } from "./create-class-dialog";
 import { ClassDetailView } from "./class-detail-view";
@@ -12,7 +16,13 @@ import { StandardsManagement } from "./standards-management";
 import { ImportStudentsDialog, type ImportStudentsSummary } from "./import-students-dialog";
 import { useSession } from "@/providers/session-provider";
 import { api } from "@/lib/api";
-import type { ClassSummary, InstructorDashboardPayload } from "@/lib/types";
+import {
+  buildClassSnapshot,
+  buildInstructorAnalytics,
+  type ClassSnapshot,
+  type InstructorAnalytics,
+} from "@/lib/instructor-analytics";
+import type { ClassSummary, ClassStudent, InstructorDashboardPayload } from "@/lib/types";
 
 interface ImportDialogState {
   id: string;
@@ -29,10 +39,60 @@ export function InstructorDashboard() {
   const [selectedClass, setSelectedClass] = useState<{ id: string; name: string; code: string } | null>(null);
   const [showStandards, setShowStandards] = useState(false);
   const [showImportStudents, setShowImportStudents] = useState<ImportDialogState | null>(null);
+  const [studentLookup, setStudentLookup] = useState<Record<string, ClassStudent[]>>({});
+  const [classSnapshots, setClassSnapshots] = useState<ClassSnapshot[]>([]);
+  const [analytics, setAnalytics] = useState<InstructorAnalytics | null>(null);
+  const [loadingSnapshots, setLoadingSnapshots] = useState(false);
+  const [drilldownState, setDrilldownState] = useState<{ open: boolean; type: DrilldownType | null }>({
+    open: false,
+    type: null,
+  });
+
+  const loadClassSnapshots = useCallback(
+    async (classes: ClassSummary[]) => {
+      if (!session?.token || classes.length === 0) {
+        setStudentLookup({});
+        setClassSnapshots([]);
+        setAnalytics(null);
+        return;
+      }
+
+      try {
+        setLoadingSnapshots(true);
+        const entries = await Promise.all(
+          classes.map(async (klass) => {
+            const response = await api.getClassStudents(session.token, klass.id);
+            return [klass.id, response.students] as const;
+          }),
+        );
+
+        const lookup: Record<string, ClassStudent[]> = {};
+        entries.forEach(([classId, students]) => {
+          lookup[classId] = students;
+        });
+        setStudentLookup(lookup);
+
+        const snapshots = classes.map((klass) =>
+          buildClassSnapshot(klass, lookup[klass.id] ?? []),
+        );
+        setClassSnapshots(snapshots);
+        setAnalytics(buildInstructorAnalytics(classes, snapshots));
+      } catch (err) {
+        console.error("loadClassSnapshots", err);
+        setAnalytics(null);
+      } finally {
+        setLoadingSnapshots(false);
+      }
+    },
+    [session?.token],
+  );
 
   const loadDashboard = useCallback(async () => {
     if (!session?.token) {
       setDashboardData(null);
+      setStudentLookup({});
+      setClassSnapshots([]);
+      setAnalytics(null);
       setError("กรุณาเข้าสู่ระบบเพื่อดูแดชบอร์ดของครู");
       setLoading(false);
       return;
@@ -43,20 +103,27 @@ export function InstructorDashboard() {
       setError(null);
       const data = await api.getInstructorDashboard(session.token);
       setDashboardData(data);
+      await loadClassSnapshots(data.classes);
     } catch (err) {
       const message = err instanceof Error ? err.message : "ไม่สามารถโหลดแดชบอร์ดได้";
       setError(message);
       setDashboardData(null);
+      setClassSnapshots([]);
+      setAnalytics(null);
     } finally {
       setLoading(false);
     }
-  }, [session?.token]);
+  }, [session?.token, loadClassSnapshots]);
 
   useEffect(() => {
     if (!isRestoring) {
       void loadDashboard();
     }
   }, [isRestoring, loadDashboard]);
+
+  const handleOpenDrilldown = (type: DrilldownType) => {
+    setDrilldownState({ open: true, type });
+  };
 
   const handleCreateClass = async (className: string) => {
     if (!session?.token) {
@@ -77,6 +144,7 @@ export function InstructorDashboard() {
   const handleViewDetails = (classId: string) => {
     const classInfo = dashboardData?.classes.find((klass) => klass.id === classId);
     if (classInfo) {
+      setDrilldownState({ open: false, type: null });
       setSelectedClass({ id: classId, name: classInfo.className, code: classInfo.classCode });
     }
   };
@@ -99,7 +167,7 @@ export function InstructorDashboard() {
       <div className="flex min-h-[400px] items-center justify-center">
         <div className="text-center">
           <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-blue-600" />
-          <p className="text-gray-600">
+          <p className="text-subtle">
             {isRestoring ? "กำลังตรวจสอบสิทธิ์..." : "กำลังโหลดข้อมูล..."}
           </p>
         </div>
@@ -150,7 +218,7 @@ export function InstructorDashboard() {
     <div className="space-y-6 p-6">
       <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">แดชบอร์ดครูผู้สอน</h1>
+          <h1 className="text-3xl font-bold text-primary">แดชบอร์ดครูผู้สอน</h1>
           <p className="text-sm text-muted">
             จัดการชั้นเรียน ตรวจสอบสถิติ และอัปเดตเกณฑ์มาตรฐานการทดสอบ
           </p>
@@ -170,6 +238,44 @@ export function InstructorDashboard() {
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
       )}
+
+      <AnalyticsHighlights
+        analytics={analytics}
+        loading={loadingSnapshots && !analytics}
+        onOpenDrilldown={handleOpenDrilldown}
+      />
+
+      {loadingSnapshots ? (
+        <Card>
+          <CardContent className="space-y-3 p-6">
+            <div className="h-4 w-40 animate-pulse rounded bg-gray-200" />
+            <div className="h-4 w-full animate-pulse rounded bg-gray-200" />
+            <div className="h-4 w-3/5 animate-pulse rounded bg-gray-200" />
+          </CardContent>
+        </Card>
+      ) : classSnapshots.length > 0 ? (
+        <PerformanceComparisonPanel snapshots={classSnapshots} studentLookup={studentLookup} />
+      ) : (
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted">
+            สร้างชั้นเรียนหรือรอให้นักเรียนบันทึกผลเพื่อดูกราฟเปรียบเทียบ
+          </CardContent>
+        </Card>
+      )}
+
+      <AlertsPanel alerts={analytics?.alerts ?? []} onViewClass={handleViewDetails} />
+
+      <div className="flex justify-end">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => handleOpenDrilldown("distribution")}
+          disabled={classSnapshots.length === 0}
+          className="text-xs text-accent hover:text-accent-dark"
+        >
+          ดูสัดส่วนระดับสมรรถภาพ
+        </Button>
+      </div>
 
       <Tabs defaultValue="classes" className="w-full">
         <TabsList>
@@ -322,7 +428,19 @@ export function InstructorDashboard() {
           }}
         />
       )}
+
+      <DrilldownDialog
+        open={drilldownState.open}
+        type={drilldownState.type}
+        onOpenChange={(open) =>
+          setDrilldownState((prev) => ({
+            open,
+            type: open ? prev.type : null,
+          }))
+        }
+        analytics={analytics}
+        snapshots={classSnapshots}
+      />
     </div>
   );
 }
-

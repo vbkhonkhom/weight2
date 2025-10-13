@@ -324,11 +324,11 @@ function StudentDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-100">
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">
+      <div className="bg-gradient-to-r from-accent/10 via-accent-light/10 to-accent/5 rounded-2xl p-6 border border-accent/20 shadow-soft">
+        <h1 className="text-2xl font-bold text-primary mb-2">
           สวัสดี {session?.user?.fullName || session?.user?.email?.split("@")[0] || "นักเรียน"} 👋
         </h1>
-        <p className="text-gray-600">ติดตามและบันทึกผลการทดสอบสมรรถภาพกายของคุณ</p>
+        <p className="text-muted leading-relaxed">ติดตามและบันทึกผลการทดสอบสมรรถภาพกายของคุณ</p>
       </div>
 
       {error && (
@@ -350,126 +350,126 @@ function StudentDashboard({
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <Card
-          className="p-6 hover:shadow-lg transition-shadow cursor-pointer group"
+          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-accent/20"
           onClick={() => handleNavigateToTest("bmi")}
         >
-          <div className="flex items-center space-x-3 mb-3">
-            <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center group-hover:bg-blue-200 transition-colors">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="w-12 h-12 bg-gradient-to-r from-accent/20 to-accent-light/20 rounded-xl flex items-center justify-center group-hover:from-accent/30 group-hover:to-accent-light/30 transition-all duration-200 shadow-sm">
               <span className="text-xl">⚖️</span>
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900">วัด BMI</h3>
-              <p className="text-sm text-gray-600">ดัชนีมวลกาย</p>
+              <h3 className="font-semibold text-primary">วัด BMI</h3>
+              <p className="text-sm text-muted">ดัชนีมวลกาย</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full">
+          <Button variant="secondary" className="w-full" size="sm">
             เริ่มทดสอบ
           </Button>
         </Card>
 
         <Card
-          className="p-6 hover:shadow-lg transition-shadow cursor-pointer group"
+          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-success/20"
           onClick={() => handleNavigateToTest("sit_and_reach")}
         >
-          <div className="flex items-center space-x-3 mb-3">
-            <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center group-hover:bg-green-200 transition-colors">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="w-12 h-12 bg-gradient-to-r from-success/20 to-emerald-400/20 rounded-xl flex items-center justify-center group-hover:from-success/30 group-hover:to-emerald-400/30 transition-all duration-200 shadow-sm">
               <span className="text-xl">🤸</span>
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900">ความยืดหยุ่น</h3>
-              <p className="text-sm text-gray-600">Sit and Reach</p>
+              <h3 className="font-semibold text-primary">ความยืดหยุ่น</h3>
+              <p className="text-sm text-muted">Sit and Reach</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full">
+          <Button variant="secondary" className="w-full" size="sm">
             เริ่มทดสอบ
           </Button>
         </Card>
 
         <Card
-          className="p-6 hover:shadow-lg transition-shadow cursor-pointer group"
+          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-purple-500/20"
           onClick={() => router.push("/tests/body-measurements")}
         >
-          <div className="flex items-center space-x-3 mb-3">
-            <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center group-hover:bg-purple-200 transition-colors">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="w-12 h-12 bg-gradient-to-r from-purple-500/20 to-purple-600/20 rounded-xl flex items-center justify-center group-hover:from-purple-500/30 group-hover:to-purple-600/30 transition-all duration-200 shadow-sm">
               <span className="text-xl">📏</span>
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900">วัดสัดส่วนร่างกาย</h3>
-              <p className="text-sm text-gray-600">บันทึก 19 จุดวัดก่อน-หลัง</p>
+              <h3 className="font-semibold text-primary">วัดสัดส่วนร่างกาย</h3>
+              <p className="text-sm text-muted">บันทึก 19 จุดวัดก่อน-หลัง</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full">
+          <Button variant="secondary" className="w-full" size="sm">
             เปิดแบบฟอร์ม
           </Button>
         </Card>
 
         <Card
-          className="p-6 hover:shadow-lg transition-shadow cursor-pointer group"
+          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-error/20"
           onClick={() => handleNavigateToTest("hand_grip")}
         >
-          <div className="flex items-center space-x-3 mb-3">
-            <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center group-hover:bg-red-200 transition-colors">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="w-12 h-12 bg-gradient-to-r from-error/20 to-red-500/20 rounded-xl flex items-center justify-center group-hover:from-error/30 group-hover:to-red-500/30 transition-all duration-200 shadow-sm">
               <span className="text-xl">💪</span>
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900">กำลังกล้ามเนื้อ</h3>
-              <p className="text-sm text-gray-600">Hand Grip</p>
+              <h3 className="font-semibold text-primary">กำลังกล้ามเนื้อ</h3>
+              <p className="text-sm text-muted">Hand Grip</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full">
+          <Button variant="secondary" className="w-full" size="sm">
             เริ่มทดสอบ
           </Button>
         </Card>
 
         <Card
-          className="p-6 hover:shadow-lg transition-shadow cursor-pointer group"
+          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-purple-500/20"
           onClick={() => handleNavigateToTest("chair_stand")}
         >
-          <div className="flex items-center space-x-3 mb-3">
-            <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center group-hover:bg-purple-200 transition-colors">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="w-12 h-12 bg-gradient-to-r from-purple-500/20 to-purple-600/20 rounded-xl flex items-center justify-center group-hover:from-purple-500/30 group-hover:to-purple-600/30 transition-all duration-200 shadow-sm">
               <span className="text-xl">🪑</span>
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900">ความทนทานกล้ามเนื้อ</h3>
-              <p className="text-sm text-gray-600">Chair Stand</p>
+              <h3 className="font-semibold text-primary">ความทนทานกล้ามเนื้อ</h3>
+              <p className="text-sm text-muted">Chair Stand</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full">
+          <Button variant="secondary" className="w-full" size="sm">
             เริ่มทดสอบ
           </Button>
         </Card>
 
         <Card
-          className="p-6 hover:shadow-lg transition-shadow cursor-pointer group"
+          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-warning/20"
           onClick={() => handleNavigateToTest("step_up")}
         >
-          <div className="flex items-center space-x-3 mb-3">
-            <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center group-hover:bg-orange-200 transition-colors">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="w-12 h-12 bg-gradient-to-r from-warning/20 to-orange-500/20 rounded-xl flex items-center justify-center group-hover:from-warning/30 group-hover:to-orange-500/30 transition-all duration-200 shadow-sm">
               <span className="text-xl">🏃</span>
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900">ความอดทนระบบไหลเวียน</h3>
-              <p className="text-sm text-gray-600">Step Up</p>
+              <h3 className="font-semibold text-primary">ความอดทนระบบไหลเวียน</h3>
+              <p className="text-sm text-muted">Step Up</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full">
+          <Button variant="secondary" className="w-full" size="sm">
             เริ่มทดสอบ
           </Button>
         </Card>
 
-        <Card className="p-6 hover:shadow-lg transition-shadow cursor-pointer group" onClick={handleNavigateToComparison}>
-          <div className="flex items-center space-x-3 mb-3">
-            <div className="w-12 h-12 bg-teal-100 rounded-full flex items-center justify-center group-hover:bg-teal-200 transition-colors">
+        <Card className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-info/20" onClick={handleNavigateToComparison}>
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="w-12 h-12 bg-gradient-to-r from-info/20 to-cyan-500/20 rounded-xl flex items-center justify-center group-hover:from-info/30 group-hover:to-cyan-500/30 transition-all duration-200 shadow-sm">
               <span className="text-xl">📊</span>
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900">เปรียบเทียบสัดส่วน</h3>
-              <p className="text-sm text-gray-600">ภาพรวมร่างกาย</p>
+              <h3 className="font-semibold text-primary">เปรียบเทียบสัดส่วน</h3>
+              <p className="text-sm text-muted">ภาพรวมร่างกาย</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full" disabled={!hasTestData}>
+          <Button variant="secondary" className="w-full" size="sm" disabled={!hasTestData}>
             {hasTestData ? "ดูรายละเอียด" : "ยังไม่มีข้อมูล"}
           </Button>
         </Card>
@@ -665,7 +665,7 @@ function StudentDashboard({
             {nextActions.map((item, index) => (
               <li
                 key={`${item.title}-${index}`}
-                className="flex flex-col gap-3 rounded-xl border border-border/40 bg-white/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 rounded-xl border border-border/60 bg-surface-elevated px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div>
                   <p className="font-semibold text-primary">{item.title}</p>

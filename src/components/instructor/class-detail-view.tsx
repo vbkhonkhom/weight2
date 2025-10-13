@@ -340,7 +340,9 @@ export function ClassDetailView({
   if (loading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
-        <div className="text-center text-gray-600">กำลังโหลดข้อมูลนักเรียน...</div>
+        <div className="text-center text-subtle">
+          กำลังโหลดข้อมูลนักเรียน...
+        </div>
       </div>
     );
   }
@@ -352,8 +354,10 @@ export function ClassDetailView({
           <Button variant="ghost" onClick={onBack} className="mb-2">
             ← กลับ
           </Button>
-          <h1 className="text-3xl font-bold text-gray-900">{className}</h1>
-          <p className="text-gray-600">จำนวนนักเรียน: {students.length} คน</p>
+          <h1 className="text-3xl font-bold text-primary">{className}</h1>
+          <p className="text-subtle">
+            จำนวนนักเรียน: {students.length} คน
+          </p>
         </div>
         <div className="flex gap-2">
           {onImportStudents && (

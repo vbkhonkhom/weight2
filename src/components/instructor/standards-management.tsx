@@ -181,7 +181,7 @@ export function StandardsManagement({
   if (loading) {
     return (
       <div className="flex min-h-[300px] items-center justify-center">
-        <div className="text-gray-600">กำลังโหลดเกณฑ์มาตรฐาน...</div>
+        <div className="text-subtle">กำลังโหลดเกณฑ์มาตรฐาน...</div>
       </div>
     );
   }
@@ -193,7 +193,7 @@ export function StandardsManagement({
           <Button variant="ghost" onClick={onBack} className="mb-2">
             ← กลับ
           </Button>
-          <h1 className="text-3xl font-bold text-gray-900">จัดการเกณฑ์มาตรฐาน</h1>
+          <h1 className="text-3xl font-bold text-primary">จัดการเกณฑ์มาตรฐาน</h1>
           <p className="text-sm text-muted">
             เพิ่ม แก้ไข และลบเกณฑ์มาตรฐานสำหรับการประเมินผลการทดสอบ
           </p>
@@ -433,7 +433,7 @@ export function StandardsManagement({
                               {section.rows.length} รายการ
                             </span>
                           </div>
-                          <div className="overflow-x-auto rounded-xl border border-border/60 bg-white">
+                          <div className="overflow-x-auto rounded-xl border border-border-strong/80 bg-surface-elevated">
                             <table className="min-w-full divide-y divide-border text-sm">
                               <thead className="bg-surface">
                                 <tr>

@@ -73,28 +73,30 @@ export function LoginForm() {
         className="flex flex-col gap-4"
       >
         {error && <Alert message={error} />}
-        <div>
-          <label className="mb-1 block text-sm font-medium">อีเมล</label>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">อีเมล</label>
           <Input
             type="email"
             autoComplete="email"
+            placeholder="กรอกอีเมลของคุณ"
             {...form.register("email")}
           />
           {form.formState.errors.email && (
-            <p className="mt-1 text-xs text-rose-500">
+            <p className="text-xs text-error animate-fadeIn">
               {form.formState.errors.email.message}
             </p>
           )}
         </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium">รหัสผ่าน</label>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">รหัสผ่าน</label>
           <Input
             type="password"
             autoComplete="current-password"
+            placeholder="กรอกรหัสผ่าน"
             {...form.register("password")}
           />
           {form.formState.errors.password && (
-            <p className="mt-1 text-xs text-rose-500">
+            <p className="text-xs text-error animate-fadeIn">
               {form.formState.errors.password.message}
             </p>
           )}
@@ -103,6 +105,7 @@ export function LoginForm() {
           type="submit"
           loading={form.formState.isSubmitting}
           className="w-full"
+          size="lg"
         >
           เข้าสู่ระบบ
         </Button>
@@ -165,104 +168,122 @@ export function RegisterForm() {
   return (
     <form
       onSubmit={form.handleSubmit(onSubmit)}
-      className="grid grid-cols-1 gap-4 md:grid-cols-2"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2"
     >
       {error && (
-        <div className="md:col-span-2">
+        <div className="sm:col-span-2">
           <Alert message={error} />
         </div>
       )}
-      <div className="md:col-span-2">
-        <label className="mb-1 block text-sm font-medium">บทบาท</label>
-        <Select {...form.register("role")}>
-          <option value="student">นักเรียน</option>
-          <option value="instructor">ครูผู้สอน</option>
-        </Select>
+      <div className="sm:col-span-2">
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">บทบาท</label>
+          <Select {...form.register("role")}>
+            <option value="student">นักเรียน</option>
+            <option value="instructor">ครูผู้สอน</option>
+          </Select>
+        </div>
       </div>
-      <div className="md:col-span-2">
-        <label className="mb-1 block text-sm font-medium">ชื่อ-สกุล</label>
-        <Input {...form.register("fullName")} />
-        {form.formState.errors.fullName && (
-          <p className="mt-1 text-xs text-rose-500">
-            {form.formState.errors.fullName.message}
-          </p>
-        )}
-      </div>
-      <div>
-        <label className="mb-1 block text-sm font-medium">อีเมล</label>
-        <Input type="email" autoComplete="email" {...form.register("email")} />
-        {form.formState.errors.email && (
-          <p className="mt-1 text-xs text-rose-500">
-            {form.formState.errors.email.message}
-          </p>
-        )}
-      </div>
-      <div>
-        <label className="mb-1 block text-sm font-medium">รหัสผ่าน</label>
-        <Input
-          type="password"
-          autoComplete="new-password"
-          {...form.register("password")}
-        />
-        {form.formState.errors.password && (
-          <p className="mt-1 text-xs text-rose-500">
-            {form.formState.errors.password.message}
-          </p>
-        )}
-      </div>
-      <div>
-        <label className="mb-1 block text-sm font-medium">เพศ</label>
-        <Select {...form.register("gender")}>
-          <option value="female">หญิง</option>
-          <option value="male">ชาย</option>
-        </Select>
-      </div>
-      <div>
-        <label className="mb-1 block text-sm font-medium">วันเดือนปีเกิด</label>
-        <Input type="date" {...form.register("birthdate")} />
-        {form.formState.errors.birthdate && (
-          <p className="mt-1 text-xs text-rose-500">
-            {form.formState.errors.birthdate.message}
-          </p>
-        )}
-      </div>
-      <div>
-        <label className="mb-1 block text-sm font-medium">อายุ (ปี)</label>
-        <Input 
-          type="number" 
-          placeholder="กรอกอายุ" 
-          min="10"
-          max="100"
-          {...form.register("age", { valueAsNumber: true })} 
-        />
-        {form.formState.errors.age && (
-          <p className="mt-1 text-xs text-rose-500">
-            {form.formState.errors.age.message}
-          </p>
-        )}
-      </div>
-      {watchedRole === "student" && (
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-sm font-medium">
-            รหัสชั้นเรียน (Class Code)
-          </label>
-          <Input
-            placeholder="เช่น ABC123"
-            {...form.register("classCode")}
-            autoComplete="off"
-          />
-          {form.formState.errors.classCode && (
-            <p className="mt-1 text-xs text-rose-500">
-              {form.formState.errors.classCode.message as string}
+      <div className="sm:col-span-2">
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">ชื่อ-สกุล</label>
+          <Input placeholder="กรอกชื่อ-สกุลของคุณ" {...form.register("fullName")} />
+          {form.formState.errors.fullName && (
+            <p className="text-xs text-error animate-fadeIn">
+              {form.formState.errors.fullName.message}
             </p>
           )}
         </div>
+      </div>
+      <div>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">อีเมล</label>
+          <Input type="email" autoComplete="email" placeholder="กรอกอีเมล" {...form.register("email")} />
+          {form.formState.errors.email && (
+            <p className="text-xs text-error animate-fadeIn">
+              {form.formState.errors.email.message}
+            </p>
+          )}
+        </div>
+      </div>
+      <div>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">รหัสผ่าน</label>
+          <Input
+            type="password"
+            autoComplete="new-password"
+            placeholder="อย่างน้อย 8 ตัวอักษร"
+            {...form.register("password")}
+          />
+          {form.formState.errors.password && (
+            <p className="text-xs text-error animate-fadeIn">
+              {form.formState.errors.password.message}
+            </p>
+          )}
+        </div>
+      </div>
+      <div>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">เพศ</label>
+          <Select {...form.register("gender")}>
+            <option value="female">หญิง</option>
+            <option value="male">ชาย</option>
+          </Select>
+        </div>
+      </div>
+      <div>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">วันเดือนปีเกิด</label>
+          <Input type="date" {...form.register("birthdate")} />
+          {form.formState.errors.birthdate && (
+            <p className="text-xs text-error animate-fadeIn">
+              {form.formState.errors.birthdate.message}
+            </p>
+          )}
+        </div>
+      </div>
+      <div>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">อายุ (ปี)</label>
+          <Input 
+            type="number" 
+            placeholder="กรอกอายุ" 
+            min="10"
+            max="100"
+            {...form.register("age", { valueAsNumber: true })} 
+          />
+          {form.formState.errors.age && (
+            <p className="text-xs text-error animate-fadeIn">
+              {form.formState.errors.age.message}
+            </p>
+          )}
+        </div>
+      </div>
+      {watchedRole === "student" && (
+        <div className="sm:col-span-2">
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-primary">
+              รหัสชั้นเรียน (Class Code)
+            </label>
+            <Input
+              placeholder="เช่น ABC123"
+              {...form.register("classCode")}
+              autoComplete="off"
+            />
+            {form.formState.errors.classCode && (
+              <p className="text-xs text-error animate-fadeIn">
+                {form.formState.errors.classCode.message as string}
+              </p>
+            )}
+          </div>
+        </div>
       )}
-      <div className="md:col-span-2">
+      <div className="sm:col-span-2">
         <Button
           type="submit"
           loading={form.formState.isSubmitting}
           className="w-full"
+          size="lg"
         >
           ลงทะเบียน
         </Button>

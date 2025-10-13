@@ -27,7 +27,7 @@ const palette: Record<string, string> = {
   "ผอมมาก": "bg-rose-500/15 text-rose-600",
   
   // Default for unknown categories
-  "ไม่มีเกณฑ์อ้างอิง": "bg-gray-500/15 text-gray-600",
+  "ไม่มีเกณฑ์อ้างอิง": "bg-gray-500/15 text-subtle",
 };
 
 export function EvaluationBadge({
@@ -61,10 +61,10 @@ export function Badge({
   children: React.ReactNode;
 } & React.HTMLAttributes<HTMLSpanElement>) {
   const variants = {
-    default: "bg-blue-600 text-white",
-    outline: "border border-gray-200 bg-white text-gray-900",
-    secondary: "bg-gray-100 text-gray-900",
-    destructive: "bg-red-600 text-white",
+    default: "bg-accent text-white shadow-sm",
+    outline: "border border-border bg-surface-muted text-subtle",
+    secondary: "bg-surface-muted text-subtle border border-border/80",
+    destructive: "bg-error text-white shadow-sm",
   };
 
   return (

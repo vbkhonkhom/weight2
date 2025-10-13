@@ -112,7 +112,7 @@ function VerifyOtpContent() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface-strong px-4 py-12">
-      <div className="w-full max-w-md space-y-6 rounded-3xl border border-border bg-white/90 p-8 shadow-2xl backdrop-blur">
+      <div className="w-full max-w-md space-y-6 rounded-3xl border border-border-strong/80 bg-surface-elevated p-8 shadow-2xl backdrop-blur">
         <div className="space-y-2 text-center">
           <h1 className="text-2xl font-semibold text-primary">ยืนยันรหัส OTP</h1>
           <p className="text-sm text-muted">
@@ -175,7 +175,7 @@ export default function VerifyOtpPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-surface-strong px-4 py-12">
-          <div className="w-full max-w-md space-y-4 rounded-3xl border border-border bg-white/90 p-8 text-center text-sm text-muted shadow-2xl backdrop-blur">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-border-strong/80 bg-surface-elevated p-8 text-center text-sm text-subtle shadow-2xl backdrop-blur">
             กำลังเตรียมแบบฟอร์มยืนยันรหัส OTP...
           </div>
         </div>

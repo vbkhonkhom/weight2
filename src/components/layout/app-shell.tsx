@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, ClipboardList, Users, Ruler, BarChart3, GraduationCap, Dumbbell } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn, formatRole } from "@/lib/utils";
 import { useSession } from "@/providers/session-provider";
 
@@ -49,25 +50,25 @@ export function AppShell({
   const navItems =
     role && role in BASE_NAV ? BASE_NAV[role as keyof typeof BASE_NAV] : [];
 
-  const renderNavLink = (item: NavItem, variant: "desktop" | "mobile") => {
+  const renderNavLink = (item: NavItem, variant: "sidebar" | "mobile") => {
     const isActive =
       pathname === item.href || pathname.startsWith(`${item.href}/`);
     const Icon = item.icon;
 
-    if (variant === "desktop") {
+    if (variant === "sidebar") {
       return (
         <Link
           key={item.href}
           href={item.href}
           className={cn(
-            "flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors",
+            "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200 text-left",
             isActive
-              ? "bg-accent/15 text-accent"
-              : "text-muted hover:bg-accent/10 hover:text-primary",
+              ? "bg-gradient-to-r from-accent/15 to-accent-light/15 text-accent border border-accent/20 shadow-sm"
+              : "text-muted hover:bg-accent/10 hover:text-primary hover:shadow-sm",
           )}
         >
-          <Icon className="h-4 w-4" />
-          {item.label}
+          <Icon className="h-5 w-5" />
+          <span>{item.label}</span>
         </Link>
       );
     }
@@ -77,63 +78,76 @@ export function AppShell({
         key={item.href}
         href={item.href}
         className={cn(
-          "flex flex-1 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-[0.72rem] font-medium transition-colors",
+          "flex flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-[0.7rem] font-medium transition-all duration-200 min-h-[60px]",
           isActive
-            ? "bg-accent/10 text-accent"
+            ? "bg-gradient-to-r from-accent/15 to-accent-light/15 text-accent border border-accent/20 shadow-sm"
             : "text-muted hover:bg-accent/10 hover:text-primary",
         )}
       >
         <Icon className="h-5 w-5" />
-        <span>{item.label}</span>
+        <span className="text-center leading-tight">{item.label}</span>
       </Link>
     );
   };
 
   return (
-    <div className="min-h-screen bg-surface pb-16 sm:pb-0">
-      <header className="border-b border-border bg-surface-strong/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <Link href="/" className="flex items-center gap-2 text-xl font-semibold">
-              <span className="text-accent">🏃‍♀️</span>
-              WTH Fitness App
+    <div className="min-h-screen bg-gradient-to-br from-surface via-surface-strong to-accent/5 pb-20 sm:pb-0">
+      {/* Enhanced header with better mobile support */}
+      <header className="sticky top-0 z-50 border-b border-border bg-surface-strong/95 backdrop-blur-md shadow-soft">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-6">
+          <div className="flex w-full items-center justify-between sm:w-auto">
+            <Link href="/" className="flex items-center gap-2 text-xl font-bold">
+              <span className="text-2xl">🏃‍♀️</span>
+              <span className="bg-gradient-to-r from-accent to-accent-light bg-clip-text text-transparent">
+                WTH Fitness
+              </span>
             </Link>
-            {session?.user && (
-              <div className="mt-1 flex items-center gap-2">
-                <p className="text-sm text-muted">
-                  {session.user.fullName} · {formatRole(session.user.role)}
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              {session?.user && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={logout}
+                  className="flex md:hidden"
+                >
+                  ออกจากระบบ
+                </Button>
+              )}
+            </div>
+          </div>
+          {session?.user && (
+            <div className="hidden items-center gap-3 sm:flex md:hidden">
+              <div>
+                <p className="text-sm font-medium text-primary">
+                  {session.user.fullName}
                 </p>
-                <span
-                  className="inline-flex h-2 w-2 animate-pulse rounded-full bg-emerald-500"
-                  title="เชื่อมต่อแล้ว"
-                />
+                <div className="flex items-center gap-2">
+                  <p className="text-xs text-muted">
+                    {formatRole(session.user.role)}
+                  </p>
+                  <span
+                    className="inline-flex h-2 w-2 animate-pulse rounded-full bg-success"
+                    title="เชื่อมต่อแล้ว"
+                  />
+                </div>
               </div>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            {session?.user && (
-              <nav className="hidden items-center gap-2 text-sm font-medium md:flex">
-                {navItems.map((item) => renderNavLink(item, "desktop"))}
-              </nav>
-            )}
-            {session?.user && (
-              <Button variant="ghost" size="sm" onClick={logout}>
-                ออกจากระบบ
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
+        
+        {/* Mobile navigation tabs */}
         {session?.user && (
-          <nav className="mx-auto mt-2 flex max-w-6xl gap-2 px-4 pb-4 text-sm font-medium md:hidden">
-            <div className="flex w-full gap-2 overflow-x-auto">
+          <nav className="mx-auto max-w-6xl px-4 pb-4 md:hidden">
+            <div className="flex gap-1 overflow-x-auto scrollbar-hide">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "flex flex-1 items-center justify-center whitespace-nowrap rounded-full px-3 py-2 text-xs transition-colors",
+                    "flex flex-shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-all duration-200 min-h-[40px]",
                     pathname.startsWith(item.href)
-                      ? "bg-accent/15 text-accent"
+                      ? "bg-gradient-to-r from-accent/15 to-accent-light/15 text-accent border border-accent/20 shadow-sm"
                       : "text-muted hover:bg-accent/10 hover:text-primary",
                   )}
                 >
@@ -144,20 +158,58 @@ export function AppShell({
           </nav>
         )}
       </header>
-      <main className="mx-auto flex max-w-6xl flex-1 flex-col gap-6 px-6 py-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold text-primary">{title}</h1>
-            {description && (
-              <p className="mt-1 text-sm text-muted">{description}</p>
-            )}
+      
+      {/* Main content with sidebar layout */}
+      <div className="mx-auto flex max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 md:flex-row">
+        {session?.user && navItems.length > 0 && (
+          <aside className="sticky top-28 hidden h-[calc(100vh-7rem)] w-64 flex-shrink-0 flex-col gap-6 rounded-2xl border border-border bg-surface-strong/80 p-4 shadow-soft backdrop-blur md:flex">
+            <div className="space-y-2">
+              <p className="px-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                เมนู
+              </p>
+              <div className="flex flex-col gap-1">
+                {navItems.map((item) => renderNavLink(item, "sidebar"))}
+              </div>
+            </div>
+            <div className="mt-auto rounded-xl border border-border bg-surface p-4 shadow-soft">
+              <p className="text-sm font-medium text-primary">
+                {session.user.fullName}
+              </p>
+              <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+                <span
+                  className="inline-flex h-2 w-2 rounded-full bg-success"
+                  title="เชื่อมต่อแล้ว"
+                />
+                {formatRole(session.user.role)}
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={logout}
+                className="mt-4 w-full justify-center"
+              >
+                ออกจากระบบ
+              </Button>
+            </div>
+          </aside>
+        )}
+        <main className="flex flex-1 flex-col gap-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <h1 className="text-2xl font-bold text-primary sm:text-3xl">{title}</h1>
+              {description && (
+                <p className="text-sm text-muted leading-relaxed sm:text-base">{description}</p>
+              )}
+            </div>
+            {actions && <div className="flex-shrink-0">{actions}</div>}
           </div>
-          {actions}
-        </div>
-        {children}
-      </main>
+          <div className="animate-fadeIn">{children}</div>
+        </main>
+      </div>
+      
+      {/* Enhanced mobile bottom navigation */}
       {session?.user && navItems.length > 0 && (
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white/95 px-4 py-2 shadow-2xl backdrop-blur md:hidden">
+        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface-strong/95 px-2 py-2 shadow-strong backdrop-blur-md md:hidden">
           <div className="flex items-center gap-1">
             {navItems.map((item) => renderNavLink(item, "mobile"))}
           </div>

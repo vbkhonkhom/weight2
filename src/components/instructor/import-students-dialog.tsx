@@ -433,7 +433,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-surface-elevated">
         <CardHeader className="border-b">
           <div className="flex items-center justify-between">
             <div>
@@ -441,7 +441,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                 <Upload className="h-5 w-5" />
                 นำเข้ารายชื่อนักเรียน
               </CardTitle>
-              <p className="text-sm text-gray-600 mt-1">
+              <p className="mt-1 text-sm text-subtle">
                 ชั้นเรียน: {classData.className} ({classData.classCode})
               </p>
             </div>
@@ -522,7 +522,7 @@ export function ImportStudentsDialog({ classData, onClose, onImportComplete }: I
                     สร้าง Google Sheet รวบรวมข้อมูล
                   </Button>
                 </div>
-                <span className="text-sm text-gray-500">
+                <span className="text-sm text-muted">
                   ดาวน์โหลดไฟล์ตัวอย่างหรือสร้าง Google Sheet ใหม่เพื่อให้นักเรียนกรอกก่อนนำเข้า
                 </span>
               </div>

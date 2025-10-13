@@ -231,7 +231,7 @@ export default function BodyMeasurementsPage() {
       )}
 
       <section className="grid gap-4 lg:grid-cols-4">
-        <Card className="flex items-start gap-3 rounded-2xl border border-border/60 bg-white/95 p-4 shadow-sm lg:col-span-2">
+        <Card className="flex items-start gap-3 rounded-2xl border border-border-strong/80 bg-surface-elevated p-4 shadow-sm lg:col-span-2">
           <span className="rounded-full bg-accent/10 p-2 text-accent">
             <Lightbulb className="h-5 w-5" />
           </span>
@@ -242,8 +242,8 @@ export default function BodyMeasurementsPage() {
             </p>
           </div>
         </Card>
-        <Card className="flex items-start gap-3 rounded-2xl border border-border/60 bg-white/95 p-4 shadow-sm">
-          <span className="rounded-full bg-emerald-100 p-2 text-emerald-600">
+        <Card className="flex items-start gap-3 rounded-2xl border border-border-strong/80 bg-surface-elevated p-4 shadow-sm">
+          <span className="rounded-full bg-success/20 p-2 text-success">
             <ClipboardCheck className="h-5 w-5" />
           </span>
           <div>
@@ -253,8 +253,8 @@ export default function BodyMeasurementsPage() {
             </p>
           </div>
         </Card>
-        <Card className="flex items-start gap-3 rounded-2xl border border-border/60 bg-white/95 p-4 shadow-sm">
-          <span className="rounded-full bg-blue-100 p-2 text-blue-600">
+        <Card className="flex items-start gap-3 rounded-2xl border border-border-strong/80 bg-surface-elevated p-4 shadow-sm">
+          <span className="rounded-full bg-accent/20 p-2 text-accent">
             <Ruler className="h-5 w-5" />
           </span>
           <div>
@@ -264,8 +264,8 @@ export default function BodyMeasurementsPage() {
             </p>
           </div>
         </Card>
-        <Card className="flex items-start gap-3 rounded-2xl border border-border/60 bg-white/95 p-4 shadow-sm">
-          <span className="rounded-full bg-rose-100 p-2 text-rose-600">
+        <Card className="flex items-start gap-3 rounded-2xl border border-border-strong/80 bg-surface-elevated p-4 shadow-sm">
+          <span className="rounded-full bg-error/20 p-2 text-error">
             <Shield className="h-5 w-5" />
           </span>
           <div>
@@ -499,7 +499,7 @@ function BodyMeasurementFormCard({
                       return (
                         <div
                           key={field.label}
-                          className="rounded-2xl border border-border/60 bg-white/85 p-4"
+                          className="rounded-2xl border border-border-strong/80 bg-surface-elevated p-4"
                         >
                           <p className="text-sm font-medium text-primary">
                             {field.label}
