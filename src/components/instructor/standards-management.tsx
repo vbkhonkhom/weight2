@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Edit, Trash2, Save, X } from "lucide-react";
 import { useSession } from "@/providers/session-provider";
+import { useGlobalLoading } from "@/providers/loading-provider";
 import { api } from "@/lib/api";
 import type {
   StandardPayload,
@@ -54,6 +55,7 @@ export function StandardsManagement({
   initialGender,
 }: StandardsManagementProps) {
   const { session } = useSession();
+  const { showLoading, hideLoading } = useGlobalLoading();
   const [standards, setStandards] = useState<StandardRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -142,11 +144,14 @@ export function StandardsManagement({
     if (!confirm("ยืนยันการลบเกณฑ์มาตรฐานนี้หรือไม่?")) return;
 
     try {
+      showLoading("กำลังลบเกณฑ์มาตรฐาน...");
       await api.deleteStandard(session.token, id);
       await loadStandards();
     } catch (err) {
       const message = err instanceof Error ? err.message : "ไม่สามารถลบเกณฑ์มาตรฐานได้";
       alert(message);
+    } finally {
+      hideLoading();
     }
   };
 
@@ -164,6 +169,7 @@ export function StandardsManagement({
 
     try {
       setSubmitting(true);
+      showLoading(creating ? "กำลังเพิ่มเกณฑ์มาตรฐาน..." : "กำลังบันทึกการแก้ไข...");
       if (creating) {
         await api.createStandard(session.token, formData);
       } else if (editingId) {
@@ -175,6 +181,8 @@ export function StandardsManagement({
       const message = err instanceof Error ? err.message : "ไม่สามารถบันทึกเกณฑ์มาตรฐานได้";
       alert(message);
       setSubmitting(false);
+    } finally {
+      hideLoading();
     }
   };
 

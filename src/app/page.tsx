@@ -32,7 +32,7 @@ export default function Home() {
         <section className="flex flex-col justify-between px-4 py-8 text-primary sm:px-8 lg:px-16 lg:py-12">
           <div className="space-y-6">
             <div className="inline-flex items-center rounded-full bg-gradient-to-r from-accent/15 to-accent-light/15 px-4 py-2 text-xs font-semibold text-accent border border-accent/20">
-              🏃‍♀️ WTH Fitness App
+              🏃‍♀️ Weight Training For Health
             </div>
             <div className="space-y-4">
               <h1 className="text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
@@ -158,22 +158,9 @@ export default function Home() {
                 </p>
               </div>
               
-              {/* Footer links */}
-              <div className="mt-6 flex flex-col gap-3 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    window.open(
-                      "https://docs.google.com/spreadsheets/d/1AZ3_0g6bGya0sa2Ij1zKJZXNl3uS5P1etYL3csKt-HY/edit?usp=sharing",
-                      "_blank",
-                    )
-                  }
-                  className="text-xs"
-                >
-                  เปิด Google Sheet ตัวอย่าง
-                </Button>
-                <span className="text-center sm:text-right">รองรับการดีพลอยบน Vercel</span>
+              {/* Footer note */}
+              <div className="mt-6 text-center text-xs text-muted sm:text-right">
+                รองรับการดีพลอยบน Vercel
               </div>
             </div>
           </div>

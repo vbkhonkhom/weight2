@@ -90,8 +90,33 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
   });
 
   if (!res.ok) {
-    const payload = await res.text();
-    throw new ApiError(payload || "Request failed", res.status);
+    const contentType = res.headers.get("content-type") ?? "";
+    const bodyText = await res.text();
+
+    let message = "ไม่สามารถเรียกใช้งานบริการได้ กรุณาลองใหม่อีกครั้ง";
+
+    if (res.status === 429) {
+      message =
+        "ระบบ Google Sheets ถูกจำกัดการใช้งานชั่วคราว กรุณาลองใหม่อีกครั้งในอีกสักครู่";
+    } else if (res.status === 401 || res.status === 403) {
+      message = "ไม่มีสิทธิ์เข้าถึงข้อมูลนี้ กรุณาตรวจสอบสิทธิ์การใช้งาน";
+    } else if (res.status >= 500) {
+      message = "บริการภายนอกไม่ตอบสนอง กรุณาลองใหม่อีกครั้งภายหลัง";
+    } else if (contentType.includes("application/json")) {
+      try {
+        const parsed = JSON.parse(bodyText) as { error?: string; message?: string };
+        message = parsed.error || parsed.message || message;
+      } catch {
+        // Ignore JSON parse errors and fall back to the default handling below.
+      }
+    } else if (bodyText) {
+      const trimmed = bodyText.trim();
+      if (trimmed && !trimmed.startsWith("<")) {
+        message = trimmed.length > 300 ? `${trimmed.slice(0, 297)}...` : trimmed;
+      }
+    }
+
+    throw new ApiError(message, res.status);
   }
 
   const rawPayload = (await res.json()) as ApiResponse<T> & Record<string, unknown>;
@@ -186,7 +211,7 @@ export const api = {
   },
 
   async createClass(token: string, className: string) {
-    return callApi<{ classId: string; classCode: string }>({
+    return callApi<{ classId: string; classCode: string; rosterSheetName?: string }>({
       action: "createClass",
       method: "POST",
       token,
@@ -224,6 +249,13 @@ export const api = {
   async getBodyMeasurements(token: string) {
     return callApi<BodyMeasurementResponse>({
       action: "getBodyMeasurements",
+      token,
+    });
+  },
+
+  async getTestResults(token: string) {
+    return callApi<TestResult[]>({
+      action: "getTestResults", 
       token,
     });
   },
@@ -345,8 +377,251 @@ const mockState = {
   user: null as SessionPayload["user"] | null,
   token: "mock-token",
   results: [] as TestResult[],
+  historyByTest: {} as Record<TestType, TestResult[]>,
+  standards: [] as StandardRow[],
   bodyMeasurements: { before: null, after: null } as BodyMeasurementResponse,
+  seededEmail: undefined as string | undefined,
 };
+
+function daysAgoIso(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return date.toISOString();
+}
+
+function createMockResult(
+  userId: string,
+  suffix: string,
+  testType: TestType,
+  daysAgo: number,
+  value: number,
+  derivedValue: number | undefined,
+  evaluation: string,
+  notes?: string,
+): TestResult {
+  return {
+    id: `${testType}_${suffix}`,
+    userId,
+    testType,
+    recordedAt: daysAgoIso(daysAgo),
+    value,
+    derivedValue,
+    evaluation,
+    notes,
+  };
+}
+
+function seedMockDataForUser(user: User) {
+  if (mockState.seededEmail === user.email) {
+    return;
+  }
+
+  const history: Record<TestType, TestResult[]> = {
+    bmi: [
+      createMockResult(user.id, "after", "bmi", 5, 21.4, 21.4, "สมส่วน", "หลังเรียน"),
+      createMockResult(user.id, "before", "bmi", 45, 23.1, 23.1, "สมส่วน", "ก่อนเรียน"),
+    ],
+    sit_and_reach: [
+      createMockResult(user.id, "after", "sit_and_reach", 6, 30, 30, "ดีมาก", "หลังเรียน"),
+      createMockResult(user.id, "before", "sit_and_reach", 46, 24, 24, "ดี", "ก่อนเรียน"),
+    ],
+    hand_grip: [
+      createMockResult(user.id, "after", "hand_grip", 7, 36, 0.65, "ดี", "หลังเรียน"),
+      createMockResult(user.id, "before", "hand_grip", 47, 32, 0.56, "ปานกลาง", "ก่อนเรียน"),
+    ],
+    chair_stand: [
+      createMockResult(user.id, "after", "chair_stand", 8, 44, undefined, "ดีมาก", "หลังเรียน"),
+      createMockResult(user.id, "before", "chair_stand", 48, 38, undefined, "ดี", "ก่อนเรียน"),
+    ],
+    step_up: [
+      createMockResult(user.id, "after", "step_up", 9, 88, undefined, "ดี", "หลังเรียน"),
+      createMockResult(user.id, "before", "step_up", 49, 72, undefined, "ปานกลาง", "ก่อนเรียน"),
+    ],
+  };
+
+  mockState.historyByTest = history;
+  mockState.results = Object.values(history)
+    .map((values) => values[0])
+    .sort(
+      (a, b) =>
+        new Date(b.recordedAt ?? "").getTime() -
+        new Date(a.recordedAt ?? "").getTime(),
+    );
+
+  mockState.standards = [
+    {
+      id: "std_bmi_fit",
+      testType: "bmi",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "สมส่วน",
+      minValue: 18.5,
+      maxValue: 23,
+      comparison: "range",
+    },
+    {
+      id: "std_bmi_over",
+      testType: "bmi",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "ท้วม",
+      minValue: 23,
+      maxValue: 27,
+      comparison: "range",
+    },
+    {
+      id: "std_sit_reach_good",
+      testType: "sit_and_reach",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "ดีมาก",
+      minValue: 28,
+      maxValue: null,
+      comparison: "range",
+    },
+    {
+      id: "std_sit_reach_mid",
+      testType: "sit_and_reach",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "ปานกลาง",
+      minValue: 20,
+      maxValue: 27.9,
+      comparison: "range",
+    },
+    {
+      id: "std_hand_grip_good",
+      testType: "hand_grip",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "ดี",
+      minValue: 0.6,
+      maxValue: null,
+      comparison: "range",
+    },
+    {
+      id: "std_hand_grip_mid",
+      testType: "hand_grip",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "ปานกลาง",
+      minValue: 0.5,
+      maxValue: 0.59,
+      comparison: "range",
+    },
+    {
+      id: "std_chair_stand_good",
+      testType: "chair_stand",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "ดี",
+      minValue: 40,
+      maxValue: null,
+      comparison: "range",
+    },
+    {
+      id: "std_step_up_good",
+      testType: "step_up",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 20,
+      category: "ดี",
+      minValue: 80,
+      maxValue: null,
+      comparison: "range",
+    },
+  ];
+
+  mockState.bodyMeasurements = {
+    before: {
+      phase: "before",
+      recordedAt: daysAgoIso(50),
+      muscularStrength: 62,
+      muscularEndurance: 28,
+      flexibility: 24,
+      bmi: 23,
+      cardioRespiratoryEndurance: 70,
+      weight: 68,
+      height: 172,
+      pulse: 78,
+      neck: 35,
+      shoulderLeft: 47,
+      shoulderRight: 48,
+      upperArmLeft: 26,
+      upperArmRight: 26,
+      wristLeft: 15,
+      wristRight: 15,
+      chest: 92,
+      abdomen: 84,
+      waist: 82,
+      hip: 96,
+      thighLeft: 55,
+      thighRight: 55,
+      calfLeft: 37,
+      calfRight: 37,
+      ankleLeft: 24,
+      ankleRight: 24,
+      notes: "บันทึกก่อนเริ่มโปรแกรม",
+    },
+    after: {
+      phase: "after",
+      recordedAt: daysAgoIso(6),
+      muscularStrength: 68,
+      muscularEndurance: 34,
+      flexibility: 30,
+      bmi: 21.4,
+      cardioRespiratoryEndurance: 78,
+      weight: 65,
+      height: 172,
+      pulse: 72,
+      neck: 34.5,
+      shoulderLeft: 48,
+      shoulderRight: 49,
+      upperArmLeft: 27,
+      upperArmRight: 27.5,
+      wristLeft: 15.2,
+      wristRight: 15.2,
+      chest: 94,
+      abdomen: 81,
+      waist: 79,
+      hip: 94,
+      thighLeft: 56,
+      thighRight: 56,
+      calfLeft: 38,
+      calfRight: 38,
+      ankleLeft: 23.5,
+      ankleRight: 23.5,
+      notes: "อัปเดตหลังเรียนครบ 8 สัปดาห์",
+    },
+  };
+
+  mockState.seededEmail = user.email;
+}
+
+function evaluateAgainstStandards(testType: TestType, value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) {
+    return "ไม่มีเกณฑ์อ้างอิง";
+  }
+  const candidates = mockState.standards.filter((row) => row.testType === testType);
+  for (const standard of candidates) {
+    const minOk = standard.minValue == null || value >= standard.minValue;
+    const maxOk = standard.maxValue == null || value <= standard.maxValue;
+    if (standard.comparison === "range" && minOk && maxOk) {
+      return standard.category;
+    }
+    if (standard.comparison === "threshold" && minOk) {
+      return standard.category;
+    }
+  }
+  return "ไม่มีเกณฑ์อ้างอิง";
+}
 
 const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
   const { action, body } = args;
@@ -371,6 +646,7 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
         updatedAt: new Date().toISOString(),
       };
       mockState.user = user;
+      seedMockDataForUser(user);
       return {
         token: mockState.token,
         user,
@@ -379,23 +655,38 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
     case "studentDashboard": {
       return {
         results: mockState.results,
-        standards: [],
-        historyByTest: {},
+        standards: mockState.standards,
+        historyByTest: mockState.historyByTest,
       } as T;
     }
     case "recordTest": {
+      const testType = body?.testType as TestType;
+      const rawValue = Number(body?.value ?? 0);
+      const derivedValue =
+        typeof body?.derivedValue === "number"
+          ? (body?.derivedValue as number)
+          : (body?.value as number | undefined);
+      const evaluation = evaluateAgainstStandards(testType, derivedValue ?? rawValue);
       const newResult: TestResult = {
         id: `tr_${mockState.results.length + 1}`,
         userId: mockState.user?.id ?? "user_mock",
-        testType: body?.testType as TestType,
+        testType,
         recordedAt: new Date().toISOString(),
-        value: Number(body?.value ?? 0),
-        derivedValue: Number(body?.value ?? 0),
-        evaluation: "Good",
+        value: rawValue,
+        derivedValue: derivedValue != null ? Number(derivedValue) : undefined,
+        evaluation,
         notes: (body?.notes as string) ?? "",
       };
-      mockState.results = [newResult, ...mockState.results];
+      const existingHistory = mockState.historyByTest[testType] ?? [];
+      mockState.historyByTest[testType] = [newResult, ...existingHistory];
+      mockState.results = [
+        newResult,
+        ...mockState.results.filter((result) => result.testType !== testType),
+      ];
       return { result: newResult, results: mockState.results } as T;
+    }
+    case "getTestResults": {
+      return mockState.results as T;
     }
     case "getBodyMeasurements": {
       return mockState.bodyMeasurements as T;
@@ -490,7 +781,7 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       } as T;
     }
     case "standards": {
-      return [] as T;
+      return mockState.standards as T;
     }
     case "createStandard": {
       return { id: "standard_mock", success: true } as T;

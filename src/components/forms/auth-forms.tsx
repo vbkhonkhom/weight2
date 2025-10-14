@@ -11,10 +11,7 @@ import { Select } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
 import { api } from "@/lib/api";
 import { useSession } from "@/providers/session-provider";
-import {
-  clearPendingRegistration,
-  savePendingRegistration,
-} from "@/lib/pending-registration";
+import { savePendingRegistration } from "@/lib/pending-registration";
 
 const loginSchema = z.object({
   email: z.string().email("กรุณากรอกอีเมลให้ถูกต้อง"),
@@ -23,21 +20,18 @@ const loginSchema = z.object({
 
 type LoginSchema = z.infer<typeof loginSchema>;
 
-const registerSchema = z
-  .object({
-    role: z.enum(["student", "instructor"]),
-    fullName: z.string().min(2, "กรุณากรอกชื่อ-สกุล"),
-    email: z.string().email("กรุณากรอกอีเมลให้ถูกต้อง"),
-    password: z.string().min(8, "รหัสผ่านต้องไม่น้อยกว่า 8 ตัวอักษร"),
-    gender: z.enum(["male", "female"]),
-    birthdate: z.string().min(1, "กรุณาเลือกวันเกิด"),
-    age: z.number().min(10, "อายุต้องไม่น้อยกว่า 10 ปี").max(100, "อายุต้องไม่เกิน 100 ปี"),
-    classCode: z.string().optional(),
-  })
-  .refine(
-    (data) => data.role === "instructor" || Boolean(data.classCode),
-    "นักเรียนต้องกรอกรหัสชั้นเรียน",
-  );
+const registerSchema = z.object({
+  fullName: z.string().min(2, "กรุณากรอกชื่อ-สกุล"),
+  email: z.string().email("กรุณากรอกอีเมลให้ถูกต้อง"),
+  password: z.string().min(8, "รหัสผ่านต้องไม่น้อยกว่า 8 ตัวอักษร"),
+  gender: z.enum(["male", "female"]),
+  birthdate: z.string().min(1, "กรุณาเลือกวันเกิด"),
+  age: z
+    .number()
+    .min(10, "อายุต้องไม่น้อยกว่า 10 ปี")
+    .max(100, "อายุต้องไม่เกิน 100 ปี"),
+  classCode: z.string().min(1, "นักเรียนต้องกรอกรหัสชั้นเรียน"),
+});
 
 type RegisterSchema = z.infer<typeof registerSchema>;
 
@@ -116,13 +110,11 @@ export function LoginForm() {
 
 export function RegisterForm() {
   const router = useRouter();
-  const { setSession } = useSession();
   const [error, setError] = useState<string>();
 
   const form = useForm<RegisterSchema>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
-      role: "student",
       fullName: "",
       email: "",
       password: "",
@@ -133,34 +125,17 @@ export function RegisterForm() {
     },
   });
 
-  const watchedRole = form.watch("role");
-
   const onSubmit = async (values: RegisterSchema) => {
     setError(undefined);
-    if (values.role === "student") {
-      try {
-        await api.sendOTP(values.email);
-        savePendingRegistration(values);
-        router.push(`/verify-otp?email=${encodeURIComponent(values.email)}`);
-      } catch (err) {
-        console.error(err);
-        const errorMessage = err instanceof Error ? err.message : "ไม่สามารถส่งรหัส OTP ได้";
-        setError(errorMessage);
-      }
-      return;
-    }
+    const registrationData = { ...values, role: "student" as const };
 
     try {
-      const session = await api.register({
-        ...values,
-        otpVerified: true,
-      });
-      clearPendingRegistration();
-      setSession(session);
-      router.push("/dashboard");
+      await api.sendOTP(registrationData.email);
+      savePendingRegistration(registrationData);
+      router.push(`/verify-otp?email=${encodeURIComponent(registrationData.email)}`);
     } catch (err) {
       console.error(err);
-      const errorMessage = err instanceof Error ? err.message : "ไม่สามารถลงทะเบียนได้";
+      const errorMessage = err instanceof Error ? err.message : "ไม่สามารถส่งรหัส OTP ได้";
       setError(errorMessage);
     }
   };
@@ -176,13 +151,10 @@ export function RegisterForm() {
         </div>
       )}
       <div className="sm:col-span-2">
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-primary">บทบาท</label>
-          <Select {...form.register("role")}>
-            <option value="student">นักเรียน</option>
-            <option value="instructor">ครูผู้สอน</option>
-          </Select>
-        </div>
+        <Alert
+          variant="info"
+          message="การลงทะเบียนเปิดสำหรับนักเรียนเท่านั้น บัญชีครูผู้สอนให้ผู้ดูแลระบบเพิ่มให้เป็นรายบุคคล"
+        />
       </div>
       <div className="sm:col-span-2">
         <div className="space-y-2">
@@ -259,25 +231,23 @@ export function RegisterForm() {
           )}
         </div>
       </div>
-      {watchedRole === "student" && (
-        <div className="sm:col-span-2">
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-primary">
-              รหัสชั้นเรียน (Class Code)
-            </label>
-            <Input
-              placeholder="เช่น ABC123"
-              {...form.register("classCode")}
-              autoComplete="off"
-            />
-            {form.formState.errors.classCode && (
-              <p className="text-xs text-error animate-fadeIn">
-                {form.formState.errors.classCode.message as string}
-              </p>
-            )}
-          </div>
+      <div className="sm:col-span-2">
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-primary">
+            รหัสชั้นเรียน (Class Code)
+          </label>
+          <Input
+            placeholder="เช่น ABC123"
+            {...form.register("classCode")}
+            autoComplete="off"
+          />
+          {form.formState.errors.classCode && (
+            <p className="text-xs text-error animate-fadeIn">
+              {form.formState.errors.classCode.message as string}
+            </p>
+          )}
         </div>
-      )}
+      </div>
       <div className="sm:col-span-2">
         <Button
           type="submit"

@@ -14,7 +14,12 @@ import { CreateClassDialog } from "./create-class-dialog";
 import { ClassDetailView } from "./class-detail-view";
 import { StandardsManagement } from "./standards-management";
 import { ImportStudentsDialog, type ImportStudentsSummary } from "./import-students-dialog";
+import {
+  FeaturePreviewDialog,
+  type FeaturePreviewContext,
+} from "./feature-preview-dialog";
 import { useSession } from "@/providers/session-provider";
+import { useGlobalLoading } from "@/providers/loading-provider";
 import { api } from "@/lib/api";
 import {
   buildClassSnapshot,
@@ -32,6 +37,7 @@ interface ImportDialogState {
 
 export function InstructorDashboard() {
   const { session, isRestoring } = useSession();
+  const { showLoading, hideLoading } = useGlobalLoading();
   const [dashboardData, setDashboardData] = useState<InstructorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +53,7 @@ export function InstructorDashboard() {
     open: false,
     type: null,
   });
+  const [featurePreview, setFeaturePreview] = useState<FeaturePreviewContext | null>(null);
 
   const loadClassSnapshots = useCallback(
     async (classes: ClassSummary[]) => {
@@ -103,6 +110,7 @@ export function InstructorDashboard() {
       setError(null);
       const data = await api.getInstructorDashboard(session.token);
       setDashboardData(data);
+      setLoading(false);
       await loadClassSnapshots(data.classes);
     } catch (err) {
       const message = err instanceof Error ? err.message : "ไม่สามารถโหลดแดชบอร์ดได้";
@@ -110,7 +118,6 @@ export function InstructorDashboard() {
       setDashboardData(null);
       setClassSnapshots([]);
       setAnalytics(null);
-    } finally {
       setLoading(false);
     }
   }, [session?.token, loadClassSnapshots]);
@@ -132,12 +139,15 @@ export function InstructorDashboard() {
     }
 
     try {
+      showLoading("กำลังสร้างชั้นเรียนใหม่...");
       await api.createClass(session.token, className);
       setShowCreateClass(false);
       await loadDashboard();
     } catch (err) {
       const message = err instanceof Error ? err.message : "ไม่สามารถสร้างชั้นเรียนได้";
       alert(message);
+    } finally {
+      hideLoading();
     }
   };
 
@@ -159,6 +169,18 @@ export function InstructorDashboard() {
       });
     }
   };
+
+  const handleExportData = useCallback(
+    (classId: string) => {
+      const classInfo = dashboardData?.classes.find((klass) => klass.id === classId);
+      setFeaturePreview({
+        feature: "export-class",
+        className: classInfo?.className,
+        classCode: classInfo?.classCode,
+      });
+    },
+    [dashboardData?.classes],
+  );
 
   const closeImportDialog = () => setShowImportStudents(null);
 
@@ -298,13 +320,13 @@ export function InstructorDashboard() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 2xl:gap-8">
               {classes.map((classData) => (
                 <ClassCard
                   key={classData.id}
                   classData={classData}
                   onViewDetails={handleViewDetails}
-                  onExportData={(classId) => alert(`ฟีเจอร์ส่งออกข้อมูลสำหรับ ${classId} อยู่ระหว่างพัฒนา`)}
+                  onExportData={handleExportData}
                   onImportStudents={handleImportStudents}
                 />
               ))}
@@ -440,6 +462,16 @@ export function InstructorDashboard() {
         }
         analytics={analytics}
         snapshots={classSnapshots}
+      />
+
+      <FeaturePreviewDialog
+        open={featurePreview !== null}
+        context={featurePreview}
+        onOpenChange={(open) => {
+          if (!open) {
+            setFeaturePreview(null);
+          }
+        }}
       />
     </div>
   );

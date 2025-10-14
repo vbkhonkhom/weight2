@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "@/providers/session-provider";
+import { LoadingOverlayProvider } from "@/providers/loading-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,9 @@ export default function RootLayout({
         )}
       >
         <ThemeProvider>
-          <SessionProvider>{children}</SessionProvider>
+          <SessionProvider>
+            <LoadingOverlayProvider>{children}</LoadingOverlayProvider>
+          </SessionProvider>
         </ThemeProvider>
       </body>
     </html>

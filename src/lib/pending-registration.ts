@@ -3,7 +3,7 @@
 export const PENDING_REGISTRATION_KEY = "wthFitness.pendingRegistration";
 
 export interface PendingRegistrationData {
-  role: "student" | "instructor";
+  role: "student";
   fullName: string;
   email: string;
   password: string;
@@ -31,9 +31,15 @@ export function loadPendingRegistration(): PendingRegistrationData | null {
   const raw = sessionStorage.getItem(PENDING_REGISTRATION_KEY);
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as PendingRegistrationData;
+    const parsed = JSON.parse(raw) as Partial<PendingRegistrationData> & {
+      role?: string;
+    };
     if (!parsed?.email) return null;
-    return parsed;
+    if (parsed.role !== "student") return null;
+    return {
+      ...parsed,
+      role: "student",
+    } as PendingRegistrationData;
   } catch (error) {
     console.error("Failed to parse pending registration", error);
     return null;

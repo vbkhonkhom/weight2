@@ -2,6 +2,7 @@ import type {
   BodyMeasurementResponse,
   BodyMeasurementValueMap,
   BodyMeasurements,
+  TestResult,
 } from "./types";
 
 export type BodyMeasurementKey = keyof BodyMeasurementValueMap;
@@ -216,6 +217,53 @@ export function computeMeasurementDifference(
   };
 }
 
+// ฟังก์ชันใหม่สำหรับแปลง BodyMeasurements เป็น form values (string)
+export function getInitialMeasurementFormValues(
+  measurement?: BodyMeasurements | null,
+): Record<string, string> {
+  const values: Record<string, string> = {};
+
+  console.log("getInitialMeasurementFormValues - input measurement:", measurement);
+
+  BODY_MEASUREMENT_FIELDS.forEach((field) => {
+    if (field.type === "single") {
+      const key = field.key;
+      const value = measurement?.[key];
+      // แปลงเป็น string สำหรับ form input
+      if (value !== null && value !== undefined && !isNaN(Number(value))) {
+        values[key] = String(Number(value).toFixed(2)).replace(/\.00$/, ''); // ลบ .00 ถ้าเป็นจำนวนเต็ม
+        console.log(`Set ${key}:`, values[key]);
+      } else {
+        values[key] = "";
+      }
+    } else {
+      const leftKey = field.keys.left;
+      const rightKey = field.keys.right;
+      const leftValue = measurement?.[leftKey];
+      const rightValue = measurement?.[rightKey];
+      
+      if (leftValue !== null && leftValue !== undefined && !isNaN(Number(leftValue))) {
+        values[leftKey] = String(Number(leftValue).toFixed(2)).replace(/\.00$/, '');
+        console.log(`Set ${leftKey}:`, values[leftKey]);
+      } else {
+        values[leftKey] = "";
+      }
+      
+      if (rightValue !== null && rightValue !== undefined && !isNaN(Number(rightValue))) {
+        values[rightKey] = String(Number(rightValue).toFixed(2)).replace(/\.00$/, '');
+        console.log(`Set ${rightKey}:`, values[rightKey]);
+      } else {
+        values[rightKey] = "";
+      }
+    }
+  });
+
+  values.notes = measurement?.notes || "";
+  
+  console.log("getInitialMeasurementFormValues - final values:", values);
+  return values;
+}
+
 export function getInitialMeasurementValues(
   measurement?: BodyMeasurements | null,
 ): BodyMeasurementValueMap {
@@ -224,18 +272,89 @@ export function getInitialMeasurementValues(
   BODY_MEASUREMENT_FIELDS.forEach((field) => {
     if (field.type === "single") {
       const key = field.key;
-      values[key] = (measurement?.[key] ?? undefined) as BodyMeasurementValueMap[typeof key];
+      const value = measurement?.[key];
+      values[key] = (value !== null && value !== undefined ? value : null) as BodyMeasurementValueMap[typeof key];
     } else {
       const leftKey = field.keys.left;
       const rightKey = field.keys.right;
-      values[leftKey] = (measurement?.[leftKey] ?? undefined) as BodyMeasurementValueMap[typeof leftKey];
-      values[rightKey] = (measurement?.[rightKey] ?? undefined) as BodyMeasurementValueMap[typeof rightKey];
+      const leftValue = measurement?.[leftKey];
+      const rightValue = measurement?.[rightKey];
+      values[leftKey] = (leftValue !== null && leftValue !== undefined ? leftValue : null) as BodyMeasurementValueMap[typeof leftKey];
+      values[rightKey] = (rightValue !== null && rightValue !== undefined ? rightValue : null) as BodyMeasurementValueMap[typeof rightKey];
     }
   });
 
-  values.notes = measurement?.notes ?? undefined;
+  values.notes = measurement?.notes || "";
 
   return values as BodyMeasurementValueMap;
+}
+
+// ฟังก์ชันสำหรับรวมข้อมูลจาก TestResults เข้ากับ BodyMeasurements
+export function mergeTestResultsWithBodyMeasurements(
+  bodyMeasurements?: BodyMeasurements | null,
+  testResults?: TestResult[] | null
+): BodyMeasurements | null {
+  // ถ้าไม่มี testResults ให้คืนค่า bodyMeasurements เดิม
+  if (!testResults || testResults.length === 0) {
+    console.log("No test results to merge, returning original bodyMeasurements:", bodyMeasurements);
+    return bodyMeasurements || null;
+  }
+  
+  console.log("Merging test results:", testResults.length, "items with body measurements");
+
+  // หา TestResult ล่าสุดสำหรับแต่ละประเภท
+  const latestResults = testResults.reduce((acc, result) => {
+    if (!acc[result.testType] || new Date(result.recordedAt) > new Date(acc[result.testType].recordedAt)) {
+      acc[result.testType] = result;
+    }
+    return acc;
+  }, {} as Record<string, TestResult>);
+
+  console.log("Latest test results by type:", latestResults);
+
+  // สร้าง BodyMeasurements ใหม่หรือใช้ของเดิม
+  const merged: BodyMeasurements = {
+    phase: bodyMeasurements?.phase || "before",
+    recordedAt: bodyMeasurements?.recordedAt || null,
+    ...bodyMeasurements
+  };
+  
+  console.log("Initial merged data:", merged);
+
+  // เติมข้อมูลจาก TestResults
+  if (latestResults.bmi) {
+    merged.bmi = latestResults.bmi.derivedValue || latestResults.bmi.value;
+    console.log("Set BMI from test result:", merged.bmi);
+  }
+  
+  if (latestResults.sit_and_reach) {
+    merged.flexibility = latestResults.sit_and_reach.value;
+    console.log("Set flexibility from test result:", merged.flexibility);
+  }
+  
+  if (latestResults.hand_grip) {
+    // คำนวณ Muscular Strength จากค่าแรงบีบมือ
+    // ใช้ค่า derivedValue (อัตราส่วนต่อน้ำหนักตัว) คูณ 100 เป็นคะแนน
+    const gripRatio = latestResults.hand_grip.derivedValue || 
+                     (latestResults.hand_grip.value / (bodyMeasurements?.weight || 70)); // ใช้น้ำหนักโดยประมาณถ้าไม่มี
+    merged.muscularStrength = gripRatio * 100;
+    console.log("Set muscular strength from hand grip:", merged.muscularStrength, "ratio:", gripRatio);
+  }
+  
+  if (latestResults.chair_stand) {
+    merged.muscularEndurance = latestResults.chair_stand.value;
+    console.log("Set muscular endurance from chair stand:", merged.muscularEndurance);
+  }
+  
+  if (latestResults.step_up) {
+    // คำนวณ Cardio-Respiratory Endurance จากค่า Step Up
+    // แปลงจากจำนวนครั้งเป็นคะแนน (สูตรประมาณ)
+    merged.cardioRespiratoryEndurance = latestResults.step_up.value * 1.2;
+    console.log("Set cardio endurance from step up:", merged.cardioRespiratoryEndurance);
+  }
+
+  console.log("Final merged data:", merged);
+  return merged;
 }
 
 export type BodyMeasurementComparisonRow =

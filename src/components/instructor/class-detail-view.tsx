@@ -1,11 +1,6 @@
 "use client";
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,11 +19,9 @@ import {
 } from "lucide-react";
 import { useSession } from "@/providers/session-provider";
 import { api } from "@/lib/api";
-import type {
-  ClassStudent,
-  PerformanceLevel,
-} from "@/lib/types";
+import type { ClassStudent, PerformanceLevel } from "@/lib/types";
 
+/* ---------- Props / Types ---------- */
 interface ClassDetailViewProps {
   classId: string;
   className: string;
@@ -59,12 +52,53 @@ type ClassStats = {
   worstPerformer: ClassStudent | null;
 };
 
-const performanceMeta: Record<PerformanceLevel, { label: string; className: string }> = {
+/* ---------- เมทาดาต้า badge ระดับผลงาน ---------- */
+const performanceMeta: Record<
+  PerformanceLevel,
+  { label: string; className: string }
+> = {
   excellent: { label: "ยอดเยี่ยม", className: "bg-green-100 text-green-800" },
   good: { label: "ดี", className: "bg-blue-100 text-blue-800" },
   average: { label: "ปานกลาง", className: "bg-yellow-100 text-yellow-800" },
-  needs_improvement: { label: "ต้องพัฒนา", className: "bg-red-100 text-red-800" },
+  needs_improvement: {
+    label: "ต้องพัฒนา",
+    className: "bg-red-100 text-red-800",
+  },
 };
+
+/* ---------- หัวตารางแบบกดเรียงได้ (แก้ไอคอนเบียด, รองรับ aria-sort) ---------- */
+function SortableHeader(props: {
+  label: string;
+  field: SortField;
+  sortField: SortField;
+  sortDirection: SortDirection;
+  onSort: (f: SortField) => void;
+  align?: "left" | "right";
+}) {
+  const { label, field, sortField, sortDirection, onSort, align = "left" } =
+    props;
+  const active = sortField === field;
+  const ariaSort = active
+    ? sortDirection === "asc"
+      ? "ascending"
+      : "descending"
+    : "none";
+  const Icon = !active ? ArrowUpDown : sortDirection === "asc" ? ArrowUp : ArrowDown;
+
+  return (
+    <button
+      type="button"
+      aria-sort={ariaSort as any}
+      onClick={() => onSort(field)}
+      className={`inline-flex items-center gap-1 whitespace-nowrap font-medium text-foreground hover:text-primary ${
+        align === "right" ? "justify-end w-full" : ""
+      }`}
+    >
+      <span className="tracking-normal">{label}</span>
+      <Icon className="h-4 w-4 shrink-0" aria-hidden />
+    </button>
+  );
+}
 
 export function ClassDetailView({
   classId,
@@ -77,6 +111,8 @@ export function ClassDetailView({
   const [students, setStudents] = useState<ClassStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // ตัวกรอง/การเรียง
   const [searchTerm, setSearchTerm] = useState("");
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
@@ -87,6 +123,7 @@ export function ClassDetailView({
   });
   const [showTopPerformers, setShowTopPerformers] = useState(false);
 
+  /* ---------- โหลดรายชื่อนักเรียน ---------- */
   const loadClassStudents = useCallback(async () => {
     if (!session?.token) {
       setStudents([]);
@@ -94,14 +131,14 @@ export function ClassDetailView({
       setLoading(false);
       return;
     }
-
     try {
       setLoading(true);
       setError(null);
       const response = await api.getClassStudents(session.token, classId);
       setStudents(response.students);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "ไม่สามารถโหลดข้อมูลนักเรียนได้";
+      const message =
+        err instanceof Error ? err.message : "ไม่สามารถโหลดข้อมูลนักเรียนได้";
       setError(message);
       setStudents([]);
     } finally {
@@ -113,6 +150,7 @@ export function ClassDetailView({
     void loadClassStudents();
   }, [loadClassStudents]);
 
+  /* ---------- คำนวณสถิติห้อง ---------- */
   const classStats = useMemo<ClassStats>(() => {
     if (students.length === 0) {
       return {
@@ -127,7 +165,7 @@ export function ClassDetailView({
       };
     }
 
-    const studentsWithResults = students.filter((student) => student.testResults);
+    const studentsWithResults = students.filter((s) => s.testResults);
     if (studentsWithResults.length === 0) {
       return {
         averageBMI: 0,
@@ -135,7 +173,7 @@ export function ClassDetailView({
         averageMuscleMass: 0,
         averageOverallScore: 0,
         averageAge: Math.round(
-          students.reduce((total, current) => total + current.age, 0) / students.length,
+          students.reduce((t, c) => t + c.age, 0) / students.length
         ),
         totalTests: 0,
         bestPerformer: null,
@@ -144,40 +182,47 @@ export function ClassDetailView({
     }
 
     const aggregate = studentsWithResults.reduce(
-      (acc, student) => {
-        const result = student.testResults!;
-        acc.bmi += result.bmi;
-        acc.bodyFat += result.bodyFat;
-        acc.muscleMass += result.muscleMass;
-        acc.overall += result.overallScore;
+      (acc, s) => {
+        const r = s.testResults!;
+        acc.bmi += r.bmi;
+        acc.bodyFat += r.bodyFat;
+        acc.muscleMass += r.muscleMass;
+        acc.overall += r.overallScore;
         acc.count += 1;
         return acc;
       },
-      { bmi: 0, bodyFat: 0, muscleMass: 0, overall: 0, count: 0 },
+      { bmi: 0, bodyFat: 0, muscleMass: 0, overall: 0, count: 0 }
     );
 
     const averageAge = Math.round(
-      students.reduce((total, current) => total + current.age, 0) / students.length,
+      students.reduce((t, c) => t + c.age, 0) / students.length
     );
 
-    const bestPerformer = studentsWithResults.reduce<ClassStudent | null>((best, current) => {
-      if (!best) return current;
-      const currentScore = current.testResults?.overallScore ?? 0;
-      const bestScore = best.testResults?.overallScore ?? 0;
-      return currentScore > bestScore ? current : best;
-    }, null);
+    const bestPerformer = studentsWithResults.reduce<ClassStudent | null>(
+      (best, cur) => {
+        if (!best) return cur;
+        const cs = cur.testResults?.overallScore ?? 0;
+        const bs = best.testResults?.overallScore ?? 0;
+        return cs > bs ? cur : best;
+      },
+      null
+    );
 
-    const worstPerformer = studentsWithResults.reduce<ClassStudent | null>((worst, current) => {
-      if (!worst) return current;
-      const currentScore = current.testResults?.overallScore ?? 0;
-      const worstScore = worst.testResults?.overallScore ?? 0;
-      return currentScore < worstScore ? current : worst;
-    }, null);
+    const worstPerformer = studentsWithResults.reduce<ClassStudent | null>(
+      (worst, cur) => {
+        if (!worst) return cur;
+        const cs = cur.testResults?.overallScore ?? 0;
+        const ws = worst.testResults?.overallScore ?? 0;
+        return cs < ws ? cur : worst;
+      },
+      null
+    );
 
     return {
       averageBMI: Math.round((aggregate.bmi / aggregate.count) * 10) / 10,
       averageBodyFat: Math.round((aggregate.bodyFat / aggregate.count) * 10) / 10,
-      averageMuscleMass: Math.round((aggregate.muscleMass / aggregate.count) * 10) / 10,
+      averageMuscleMass:
+        Math.round((aggregate.muscleMass / aggregate.count) * 10) / 10,
       averageOverallScore: Math.round(aggregate.overall / aggregate.count),
       averageAge,
       totalTests: aggregate.count,
@@ -185,72 +230,79 @@ export function ClassDetailView({
       worstPerformer,
     };
   }, [students]);
+
+  /* ---------- รายชื่ออีเมลสำหรับคู่มือการเข้าใช้งาน ---------- */
   const studentEmails = useMemo(
-    () => Array.from(new Set(students.map((student) => student.email).filter(Boolean))),
-    [students],
+    () => Array.from(new Set(students.map((s) => s.email).filter(Boolean))),
+    [students]
   );
 
-
+  /* ---------- กรอง + เรียงผลลัพธ์ ---------- */
   const filteredAndSortedStudents = useMemo(() => {
-    const normalizedSearch = searchTerm.trim().toLowerCase();
+    const normalized = searchTerm.trim().toLowerCase();
 
-    const matchesFilters = (student: ClassStudent) => {
-      const matchesSearch =
-        student.fullName.toLowerCase().includes(normalizedSearch) ||
-        student.email.toLowerCase().includes(normalizedSearch);
+    const matchesFilters = (s: ClassStudent) => {
+      const matchSearch =
+        s.fullName.toLowerCase().includes(normalized) ||
+        s.email.toLowerCase().includes(normalized);
 
-      const matchesLevel = filterLevel === "all" || student.performanceLevel === filterLevel;
+      const matchLevel = filterLevel === "all" || s.performanceLevel === filterLevel;
 
       const minAge = ageRange.min ? Number(ageRange.min) : undefined;
       const maxAge = ageRange.max ? Number(ageRange.max) : undefined;
-      const matchesAge =
-        (minAge === undefined || student.age >= minAge) &&
-        (maxAge === undefined || student.age <= maxAge);
+      const matchAge =
+        (minAge === undefined || s.age >= minAge) &&
+        (maxAge === undefined || s.age <= maxAge);
 
-      return matchesSearch && matchesLevel && matchesAge;
+      return matchSearch && matchLevel && matchAge;
     };
 
-    const filtered = students.filter(matchesFilters).filter((student) => {
-      if (!showTopPerformers) return true;
-      const score = student.testResults?.overallScore ?? 0;
-      return student.performanceLevel === "excellent" || score >= 80;
-    });
+    const filtered = students
+      .filter(matchesFilters)
+      .filter((s) => {
+        if (!showTopPerformers) return true;
+        const score = s.testResults?.overallScore ?? 0;
+        return s.performanceLevel === "excellent" || score >= 80;
+      });
+
+    // ฟังก์ชันดึงค่าเพื่อเรียง + จัดค่าว่างไปท้ายเสมอ
+    const getVal = (s: ClassStudent): number | string | null => {
+      switch (sortField) {
+        case "age":
+          return s.age ?? null;
+        case "bmi":
+          return s.testResults?.bmi ?? null;
+        case "bodyFat":
+          return s.testResults?.bodyFat ?? null;
+        case "muscleMass":
+          return s.testResults?.muscleMass ?? null;
+        case "overallScore":
+          return s.testResults?.overallScore ?? null;
+        case "lastTest":
+          return s.testResults?.lastTestDate
+            ? new Date(s.testResults.lastTestDate).getTime()
+            : null;
+        case "name":
+        default:
+          return s.fullName?.toLowerCase() ?? "";
+      }
+    };
 
     const sorted = [...filtered].sort((a, b) => {
-      const getSortValue = (student: ClassStudent): number | string => {
-        switch (sortField) {
-          case "age":
-            return student.age;
-          case "bmi":
-            return student.testResults?.bmi ?? 0;
-          case "bodyFat":
-            return student.testResults?.bodyFat ?? 0;
-          case "muscleMass":
-            return student.testResults?.muscleMass ?? 0;
-          case "overallScore":
-            return student.testResults?.overallScore ?? 0;
-          case "lastTest":
-            return student.testResults?.lastTestDate
-              ? new Date(student.testResults.lastTestDate).getTime()
-              : 0;
-          case "name":
-          default:
-            return student.fullName.toLowerCase();
-        }
-      };
+      const A = getVal(a);
+      const B = getVal(b);
 
-      const valueA = getSortValue(a);
-      const valueB = getSortValue(b);
+      const isEmptyA = A === null || A === undefined || A === "";
+      const isEmptyB = B === null || B === undefined || B === "";
+      if (isEmptyA !== isEmptyB) return isEmptyA ? 1 : -1; // ค่าว่างไปท้าย
 
-      if (typeof valueA === "string" && typeof valueB === "string") {
-        const comparison = valueA.localeCompare(valueB);
-        return sortDirection === "asc" ? comparison : -comparison;
+      if (typeof A === "string" && typeof B === "string") {
+        const c = A.localeCompare(B, "th"); // เรียงตามภาษาไทย
+        return sortDirection === "asc" ? c : -c;
       }
 
-      const numericA = typeof valueA === "number" ? valueA : 0;
-      const numericB = typeof valueB === "number" ? valueB : 0;
-      const comparison = numericA - numericB;
-      return sortDirection === "asc" ? comparison : -comparison;
+      const c = (Number(A) || 0) - (Number(B) || 0);
+      return sortDirection === "asc" ? c : -c;
     });
 
     return sorted;
@@ -265,15 +317,17 @@ export function ClassDetailView({
     sortDirection,
   ]);
 
+  /* ---------- เปลี่ยนทิศ/ฟิลด์การเรียง ---------- */
   const handleSort = (field: SortField) => {
     if (sortField === field) {
-      setSortDirection((direction) => (direction === "asc" ? "desc" : "asc"));
+      setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
     } else {
       setSortField(field);
       setSortDirection("asc");
     }
   };
 
+  /* ---------- Badge ระดับผลงาน ---------- */
   const getPerformanceBadge = (level: PerformanceLevel) => {
     const meta = performanceMeta[level];
     const Icon = level === "needs_improvement" ? TrendingDown : Trophy;
@@ -285,6 +339,7 @@ export function ClassDetailView({
     );
   };
 
+  /* ---------- ส่งออก CSV (ตามตัวกรอง/การเรียงปัจจุบัน) ---------- */
   const exportData = () => {
     const lines: string[][] = [];
     lines.push([`=== สรุปสถิติกลุ่มเรียน ${className} ===`]);
@@ -296,8 +351,14 @@ export function ClassDetailView({
     lines.push(["คะแนนรวมเฉลี่ย", classStats.averageOverallScore.toString()]);
     lines.push(["อายุเฉลี่ย", classStats.averageAge.toString()]);
     lines.push([""]);
-    lines.push(["นักเรียนที่มีผลงานโดดเด่น", classStats.bestPerformer?.fullName ?? "-"]);
-    lines.push(["นักเรียนที่ต้องดูแลเพิ่มเติม", classStats.worstPerformer?.fullName ?? "-"]);
+    lines.push([
+      "นักเรียนที่มีผลงานโดดเด่น",
+      classStats.bestPerformer?.fullName ?? "-",
+    ]);
+    lines.push([
+      "นักเรียนที่ต้องดูแลเพิ่มเติม",
+      classStats.worstPerformer?.fullName ?? "-",
+    ]);
     lines.push([""]);
     lines.push([
       "ชื่อ-สกุล",
@@ -312,25 +373,37 @@ export function ClassDetailView({
       "วันที่ทดสอบล่าสุด",
     ]);
 
-    filteredAndSortedStudents.forEach((student) => {
-      const result = student.testResults;
-      const meta = performanceMeta[student.performanceLevel];
+    const fmt = (n?: number) =>
+      typeof n === "number" ? n.toFixed(1) : "-";
+
+    filteredAndSortedStudents.forEach((s) => {
+      const r = s.testResults;
+      const meta = performanceMeta[s.performanceLevel];
+      const date = r?.lastTestDate
+        ? new Date(r.lastTestDate).toLocaleDateString("th-TH", {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          })
+        : "-";
       lines.push([
-        student.fullName,
-        student.email,
-        student.age.toString(),
-        student.gender === "male" ? "ชาย" : "หญิง",
-        result?.bmi ? result.bmi.toFixed(1) : "-",
-        result?.bodyFat ? result.bodyFat.toFixed(1) : "-",
-        result?.muscleMass ? result.muscleMass.toFixed(1) : "-",
-        result?.overallScore ? result.overallScore.toString() : "-",
+        s.fullName,
+        s.email,
+        String(s.age),
+        s.gender === "male" ? "ชาย" : "หญิง",
+        r?.bmi ? r.bmi.toFixed(1) : "-",
+        fmt(r?.bodyFat),
+        fmt(r?.muscleMass),
+        r?.overallScore ? String(r.overallScore) : "-",
         meta.label,
-        result?.lastTestDate ?? "-",
+        date,
       ]);
     });
 
     const csvContent = lines.map((row) => row.join(",")).join("\n");
-    const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\ufeff" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = `${className}_รายงานนักเรียน.csv`;
@@ -340,24 +413,22 @@ export function ClassDetailView({
   if (loading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
-        <div className="text-center text-subtle">
-          กำลังโหลดข้อมูลนักเรียน...
-        </div>
+        <div className="text-center text-subtle">กำลังโหลดข้อมูลนักเรียน...</div>
       </div>
     );
   }
 
+  /* ---------- UI ---------- */
   return (
     <div className="space-y-6 p-6">
+      {/* ส่วนหัวหน้าเพจ */}
       <div className="flex items-center justify-between">
         <div>
           <Button variant="ghost" onClick={onBack} className="mb-2">
             ← กลับ
           </Button>
           <h1 className="text-3xl font-bold text-primary">{className}</h1>
-          <p className="text-subtle">
-            จำนวนนักเรียน: {students.length} คน
-          </p>
+          <p className="text-subtle">จำนวนนักเรียน: {students.length} คน</p>
         </div>
         <div className="flex gap-2">
           {onImportStudents && (
@@ -373,18 +444,21 @@ export function ClassDetailView({
         </div>
       </div>
 
+      {/* แสดง error ถ้ามี */}
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error}
         </div>
       )}
 
+      {/* คู่มือเข้าหน้าแดชบอร์ดนักเรียน */}
       <StudentAccessGuide
         classDisplayName={className}
         classCode={classCode}
         studentEmails={studentEmails}
       />
 
+      {/* การ์ดสรุปภาพรวม */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">ภาพรวมผลการทดสอบ</CardTitle>
@@ -393,24 +467,33 @@ export function ClassDetailView({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-border bg-surface p-4">
               <p className="text-sm text-muted">BMI เฉลี่ย</p>
-              <p className="text-2xl font-semibold text-primary">{classStats.averageBMI.toFixed(1)}</p>
+              <p className="text-2xl font-semibold text-primary">
+                {classStats.averageBMI.toFixed(1)}
+              </p>
             </div>
             <div className="rounded-lg border border-border bg-surface p-4">
               <p className="text-sm text-muted">คะแนนรวมเฉลี่ย</p>
-              <p className="text-2xl font-semibold text-primary">{classStats.averageOverallScore}</p>
+              <p className="text-2xl font-semibold text-primary">
+                {classStats.averageOverallScore}
+              </p>
             </div>
             <div className="rounded-lg border border-border bg-surface p-4">
               <p className="text-sm text-muted">กล้ามเนื้อเฉลี่ย (kg)</p>
-              <p className="text-2xl font-semibold text-primary">{classStats.averageMuscleMass.toFixed(1)}</p>
+              <p className="text-2xl font-semibold text-primary">
+                {classStats.averageMuscleMass.toFixed(1)}
+              </p>
             </div>
             <div className="rounded-lg border border-border bg-surface p-4">
               <p className="text-sm text-muted">นักเรียนที่มีผลทดสอบ</p>
-              <p className="text-2xl font-semibold text-primary">{classStats.totalTests} คน</p>
+              <p className="text-2xl font-semibold text-primary">
+                {classStats.totalTests} คน
+              </p>
             </div>
           </div>
         </CardContent>
       </Card>
 
+      {/* ตัวกรองข้อมูล */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">ตัวกรองข้อมูล</CardTitle>
@@ -419,11 +502,11 @@ export function ClassDetailView({
           <Input
             placeholder="ค้นหาชื่อนักเรียนหรืออีเมล"
             value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            onChange={(e) => setSearchTerm(e.target.value)}
           />
           <Select
             value={filterLevel}
-            onChange={(event) => setFilterLevel(event.target.value as FilterLevel)}
+            onChange={(e) => setFilterLevel(e.target.value as FilterLevel)}
           >
             <option value="all">ทุกระดับผลงาน</option>
             <option value="excellent">ยอดเยี่ยม</option>
@@ -436,13 +519,17 @@ export function ClassDetailView({
               placeholder="อายุต่ำสุด"
               type="number"
               value={ageRange.min}
-              onChange={(event) => setAgeRange((prev) => ({ ...prev, min: event.target.value }))}
+              onChange={(e) =>
+                setAgeRange((prev) => ({ ...prev, min: e.target.value }))
+              }
             />
             <Input
               placeholder="อายุสูงสุด"
               type="number"
               value={ageRange.max}
-              onChange={(event) => setAgeRange((prev) => ({ ...prev, max: event.target.value }))}
+              onChange={(e) =>
+                setAgeRange((prev) => ({ ...prev, max: e.target.value }))
+              }
             />
           </div>
           <Button
@@ -454,6 +541,7 @@ export function ClassDetailView({
         </CardContent>
       </Card>
 
+      {/* ตารางรายชื่อนักเรียน */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">รายชื่อนักเรียน</CardTitle>
@@ -465,94 +553,119 @@ export function ClassDetailView({
             </div>
           ) : (
             <table className="min-w-full divide-y divide-border text-sm">
-              <thead>
-                <tr className="bg-surface">
-                  <th className="px-4 py-3 text-left">
-                    <button
-                      type="button"
-                      onClick={() => handleSort("name")}
-                      className="flex items-center gap-1"
-                    >
-                      ชื่อ-สกุล {sortField === "name" ? (sortDirection === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />) : <ArrowUpDown className="h-4 w-4" />}
-                    </button>
+              <thead className="bg-surface text-sm sticky top-0">
+                <tr>
+                  <th scope="col" className="px-4 py-3 text-left">
+                    <SortableHeader
+                      label="ชื่อ-สกุล"
+                      field="name"
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onSort={handleSort}
+                    />
                   </th>
-                  <th className="px-4 py-3 text-left">อีเมล</th>
-                  <th className="px-4 py-3 text-left">
-                    <button
-                      type="button"
-                      onClick={() => handleSort("age")}
-                      className="flex items-center gap-1"
-                    >
-                      อายุ {sortField === "age" ? (sortDirection === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />) : <ArrowUpDown className="h-4 w-4" />}
-                    </button>
+                  <th scope="col" className="px-4 py-3 text-left">อีเมล</th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <SortableHeader
+                      label="อายุ"
+                      field="age"
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
-                  <th className="px-4 py-3 text-left">
-                    <button
-                      type="button"
-                      onClick={() => handleSort("bmi")}
-                      className="flex items-center gap-1"
-                    >
-                      BMI {sortField === "bmi" ? (sortDirection === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />) : <ArrowUpDown className="h-4 w-4" />}
-                    </button>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <SortableHeader
+                      label="BMI"
+                      field="bmi"
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
-                  <th className="px-4 py-3 text-left">
-                    <button
-                      type="button"
-                      onClick={() => handleSort("bodyFat")}
-                      className="flex items-center gap-1"
-                    >
-                      ไขมัน (%) {sortField === "bodyFat" ? (sortDirection === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />) : <ArrowUpDown className="h-4 w-4" />}
-                    </button>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <SortableHeader
+                      label="ไขมัน (%)"
+                      field="bodyFat"
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
-                  <th className="px-4 py-3 text-left">
-                    <button
-                      type="button"
-                      onClick={() => handleSort("muscleMass")}
-                      className="flex items-center gap-1"
-                    >
-                      กล้ามเนื้อ (kg) {sortField === "muscleMass" ? (sortDirection === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />) : <ArrowUpDown className="h-4 w-4" />}
-                    </button>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <SortableHeader
+                      label="กล้ามเนื้อ (kg)"
+                      field="muscleMass"
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
-                  <th className="px-4 py-3 text-left">
-                    <button
-                      type="button"
-                      onClick={() => handleSort("overallScore")}
-                      className="flex items-center gap-1"
-                    >
-                      คะแนนรวม {sortField === "overallScore" ? (sortDirection === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />) : <ArrowUpDown className="h-4 w-4" />}
-                    </button>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <SortableHeader
+                      label="คะแนนรวม"
+                      field="overallScore"
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
-                  <th className="px-4 py-3 text-left">
-                    <button
-                      type="button"
-                      onClick={() => handleSort("lastTest")}
-                      className="flex items-center gap-1"
-                    >
-                      วันที่ทดสอบล่าสุด {sortField === "lastTest" ? (sortDirection === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />) : <ArrowUpDown className="h-4 w-4" />}
-                    </button>
+                  <th scope="col" className="px-4 py-3 text-left">
+                    <SortableHeader
+                      label="วันที่ทดสอบล่าสุด"
+                      field="lastTest"
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onSort={handleSort}
+                    />
                   </th>
-                  <th className="px-4 py-3 text-left">ระดับผลงาน</th>
+                  <th scope="col" className="px-4 py-3 text-left">ระดับผลงาน</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredAndSortedStudents.map((student) => {
-                  const results = student.testResults;
+                {filteredAndSortedStudents.map((s) => {
+                  const r = s.testResults;
+                  const numStyle = { fontVariantNumeric: "tabular-nums" as const }; // ตัวเลขช่องเท่ากัน
+                  const date = r?.lastTestDate
+                    ? new Date(r.lastTestDate).toLocaleDateString("th-TH", {
+                        year: "numeric",
+                        month: "2-digit",
+                        day: "2-digit",
+                      })
+                    : "–";
                   return (
-                    <tr key={student.id}>
+                    <tr key={s.id} className="align-middle">
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <Users className="h-4 w-4 text-muted" />
-                          <span>{student.fullName}</span>
+                        <div className="flex items-center gap-2 min-w-[14rem]">
+                          <Users className="h-4 w-4 text-muted shrink-0" />
+                          <span className="truncate">{s.fullName}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-muted">{student.email}</td>
-                      <td className="px-4 py-3">{student.age}</td>
-                      <td className="px-4 py-3">{results?.bmi ? results.bmi.toFixed(1) : "-"}</td>
-                      <td className="px-4 py-3">{results?.bodyFat ? results.bodyFat.toFixed(1) : "-"}</td>
-                      <td className="px-4 py-3">{results?.muscleMass ? results.muscleMass.toFixed(1) : "-"}</td>
-                      <td className="px-4 py-3">{results?.overallScore ?? "-"}</td>
-                      <td className="px-4 py-3">{results?.lastTestDate ?? "-"}</td>
-                      <td className="px-4 py-3">{getPerformanceBadge(student.performanceLevel)}</td>
+                      <td className="px-4 py-3 text-muted">{s.email}</td>
+                      <td className="px-4 py-3 text-right" style={numStyle}>
+                        {s.age}
+                      </td>
+                      <td className="px-4 py-3 text-right" style={numStyle}>
+                        {r?.bmi ? r.bmi.toFixed(1) : "–"}
+                      </td>
+                      <td className="px-4 py-3 text-right" style={numStyle}>
+                        {typeof r?.bodyFat === "number" ? r.bodyFat.toFixed(1) : "–"}
+                      </td>
+                      <td className="px-4 py-3 text-right" style={numStyle}>
+                        {typeof r?.muscleMass === "number" ? r.muscleMass.toFixed(1) : "–"}
+                      </td>
+                      <td className="px-4 py-3 text-right" style={numStyle}>
+                        {typeof r?.overallScore === "number" ? r.overallScore : "–"}
+                      </td>
+                      <td className="px-4 py-3">{date}</td>
+                      <td className="px-4 py-3">
+                        {getPerformanceBadge(s.performanceLevel)}
+                      </td>
                     </tr>
                   );
                 })}
@@ -564,4 +677,3 @@ export function ClassDetailView({
     </div>
   );
 }
-

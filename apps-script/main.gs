@@ -34,6 +34,7 @@ const HEADERS = {
   TestResults: [
     "id",
     "user_id",
+    "user_full_name",
     "test_type",
     "recorded_at",
     "value",
@@ -55,6 +56,7 @@ const HEADERS = {
   BodyMeasurements: [
     "id",
     "user_id",
+    "user_full_name",
     "phase",
     "recorded_at",
     "muscular_strength",
@@ -85,6 +87,15 @@ const HEADERS = {
     "notes",
   ],
 };
+
+const CLASS_ROSTER_HEADERS = [
+  "studentId",
+  "fullName",
+  "email",
+  "gender",
+  "birthdate",
+  "notes",
+];
 
 // Helper: map sheet-name -> headers (for safe lookup)
 const HEADERS_BY_SHEET = {
@@ -266,6 +277,11 @@ function handleRequest(method, e) {
       case "getBodyMeasurements":
         return respond(
           requireAuth(token, null, (user) => getBodyMeasurements(user)),
+        );
+
+      case "getTestResults":
+        return respond(
+          requireAuth(token, null, (user) => getTestResults(user)),
         );
 
       case "instructorDashboard":
@@ -714,7 +730,112 @@ function createClass(user, input) {
   };
 
   appendRow(SHEET_NAMES.CLASSES, HEADERS.Classes, klass);
-  return { classId: klass.id, classCode: klass.class_code };
+  let rosterSheetName = null;
+  try {
+    rosterSheetName = createClassRosterSheet(klass);
+  } catch (error) {
+    Logger.log(
+      `Unable to create roster sheet for class ${klass.class_name}: ${error.message}`,
+    );
+  }
+  return {
+    classId: klass.id,
+    classCode: klass.class_code,
+    rosterSheetName,
+  };
+}
+
+function sanitizeSheetTitle(name, fallback) {
+  const invalidChars = /[\\/?*:\[\]]+/g;
+  const spaceNormalized = String(name || "")
+    .replace(invalidChars, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  let base = spaceNormalized || String(fallback || "").trim() || "Class";
+  if (base.length > 90) {
+    base = base.substring(0, 90).trim();
+  }
+  return base || "Class";
+}
+
+function ensureUniqueSheetName(ss, baseName) {
+  let candidate = baseName;
+  let suffix = 2;
+  const maxLength = 95;
+  while (ss.getSheetByName(candidate)) {
+    const suffixText = ` (${suffix})`;
+    const allowedLength = Math.max(1, maxLength - suffixText.length);
+    const trimmedBase = baseName.substring(0, allowedLength).trim();
+    candidate = `${trimmedBase || baseName.substring(0, allowedLength)}${suffixText}`;
+    suffix += 1;
+  }
+  return candidate;
+}
+
+function createClassRosterSheet(klass, rosterEntries) {
+  const ss = getSpreadsheet();
+  const marker = `ClassID:${klass.id}`;
+  const sheets = ss.getSheets();
+  let sheet = null;
+
+  for (let i = 0; i < sheets.length; i += 1) {
+    const candidate = sheets[i];
+    const note = candidate.getRange("A1").getNote();
+    if (note && note.indexOf(marker) !== -1) {
+      sheet = candidate;
+      break;
+    }
+  }
+
+  let sheetName;
+  if (!sheet) {
+    const fallback = klass.class_code ? `Class ${klass.class_code}` : "Class";
+    const baseName = sanitizeSheetTitle(klass.class_name, fallback);
+    sheetName = ensureUniqueSheetName(ss, baseName);
+    sheet = ss.insertSheet(sheetName);
+  } else {
+    sheetName = sheet.getName();
+  }
+
+  const headerRange = sheet.getRange(1, 1, 1, CLASS_ROSTER_HEADERS.length);
+  headerRange.setValues([CLASS_ROSTER_HEADERS]);
+  headerRange
+    .setBackground("#0f172a")
+    .setFontColor("#ffffff")
+    .setFontWeight("bold")
+    .setHorizontalAlignment("center");
+  sheet.setFrozenRows(1);
+  sheet.autoResizeColumns(1, CLASS_ROSTER_HEADERS.length);
+
+  const tz = Session.getScriptTimeZone() || "Asia/Bangkok";
+  const createdAt = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm");
+  const instructions = [
+    marker,
+    `ชั้นเรียน: ${klass.class_name || "-"}`,
+    klass.class_code ? `รหัสชั้นเรียน: ${klass.class_code}` : "",
+    `อัปเดตเมื่อ: ${createdAt}`,
+    "กรอกข้อมูลนักเรียนหนึ่งคนต่อหนึ่งแถว",
+    "อย่าเปลี่ยนชื่อหัวคอลัมน์เพื่อให้นำเข้าข้อมูลได้ถูกต้อง",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  sheet.getRange("A1").setNote(instructions);
+
+  if (Array.isArray(rosterEntries)) {
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      sheet
+        .getRange(2, 1, lastRow - 1, CLASS_ROSTER_HEADERS.length)
+        .clearContent();
+    }
+    if (rosterEntries.length > 0) {
+      sheet
+        .getRange(2, 1, rosterEntries.length, CLASS_ROSTER_HEADERS.length)
+        .setValues(rosterEntries);
+    }
+  }
+
+  return sheetName;
 }
 
 function joinClass(user, input) {
@@ -1001,32 +1122,21 @@ function recordTest(user, input) {
     const bmi = roundNumber(Number(weightKg) / Math.pow(Number(heightM), 2), 2);
     derivedValue = bmi;
     evaluationValue = bmi;
-    finalNotes = composeNotes(
-      finalNotes,
-      `น้ำหนัก ${weightKg} กก. ส่วนสูง ${Number(heightM).toFixed(2)} ม.`,
-    );
+    finalNotes = composeNotes(finalNotes, `น้ำหนัก ${weightKg} กก. ส่วนสูง ${Number(heightM).toFixed(2)} ม.`);
   } else if (testType === "hand_grip") {
     if (!weightKg) throw new Error("แรงบีบมือ ต้องกรอกน้ำหนักตัว");
     const ratio = roundNumber(Number(value) / Number(weightKg), 2);
     derivedValue = ratio;
     evaluationValue = ratio;
-    finalNotes = composeNotes(
-      finalNotes,
-      `แรงบีบ ${value} กก. น้ำหนัก ${weightKg} กก.`,
-    );
+    finalNotes = composeNotes(finalNotes, `แรงบีบ ${value} กก. น้ำหนัก ${weightKg} กก.`);
   }
 
-  const matched = findStandardMatch(
-    standards,
-    testType,
-    userGender,
-    age,
-    evaluationValue,
-  );
+  const matched = findStandardMatch(standards, testType, userGender, age, evaluationValue);
 
   const result = {
     id: generateId(),
     user_id: user.id,
+    user_full_name: user.full_name || user.fullName || "",   // ⬅️ ใส่ชื่อ
     test_type: testType,
     recorded_at: new Date().toISOString(),
     value: roundNumber(Number(value), 2),
@@ -1066,7 +1176,7 @@ function recordBodyMeasurements(user, input) {
     const idIndex = headers.indexOf("id");
     for (let i = 1; i < rows.length; i++) {
       if (rows[i][userIndex] === user.id && rows[i][phaseIndex] === phase) {
-        targetRowIndex = i + 1; // Sheet index starts at 1
+        targetRowIndex = i + 1;
         existingId = rows[i][idIndex];
         break;
       }
@@ -1077,6 +1187,7 @@ function recordBodyMeasurements(user, input) {
   const record = {
     id: existingId || generateId(),
     user_id: user.id,
+    user_full_name: user.full_name || user.fullName || "",    // ⬅️ ใส่ชื่อ
     phase,
     recorded_at: now,
   };
@@ -1094,7 +1205,7 @@ function recordBodyMeasurements(user, input) {
   });
 
   const rowValues = headers.map((header) =>
-    record[header] !== undefined && record[header] !== null ? record[header] : "",
+    record[header] !== undefined && record[header] !== null ? record[header] : ""
   );
 
   if (targetRowIndex > -1) {
@@ -1119,6 +1230,21 @@ function getBodyMeasurements(user) {
   });
 
   return response;
+}
+
+function getTestResults(user) {
+  const results = listTestResultsForUser(user.id);
+  
+  return results.map((record) => ({
+    id: record.id,
+    userId: record.user_id,
+    testType: record.test_type,
+    recordedAt: record.recorded_at,
+    value: parseFloat(record.value) || 0,
+    derivedValue: record.derived_value ? parseFloat(record.derived_value) : undefined,
+    evaluation: record.evaluation || "",
+    notes: record.notes || ""
+  }));
 }
 
 function mapBodyMeasurementRecordToResponse(record) {
@@ -2233,109 +2359,1218 @@ function populateWithSampleData() {
   Logger.log("Starting to populate with sample data...");
 
   try {
-    // --- 1. หา Instructor (Admin) ที่สร้างไว้แล้ว ---
-    const users = listUsers();
-    const instructor = users.find(u => u.email === "admin@wth.ac.th");
+    let users = listUsers();
+    const standards = listStandards();
+    let classes = listClasses();
+    const existingResults = listAllTestResults();
+
+    const userIndex = new Map();
+    users.forEach((user) => {
+      const key = String(user.email || "").toLowerCase();
+      if (key) {
+        userIndex.set(key, user);
+      }
+    });
+
+    const resultsKey = new Set(
+      existingResults.map(
+        (row) => `${row.user_id}|${row.test_type}|${row.recorded_at}`,
+      ),
+    );
+
+    const instructor =
+      users.find((u) => u.email === "admin@wth.ac.th") ||
+      users.find((u) => u.role === "instructor");
     if (!instructor) {
-      Logger.log("Admin user not found. Please run createDefaultAdmin() first.");
+      Logger.log(
+        "Instructor user not found. Please run createDefaultAdmin() first.",
+      );
       return;
     }
-    Logger.log(`Found instructor: ${instructor.full_name}`);
+    Logger.log(`Using instructor account: ${instructor.full_name}`);
 
-    // --- 2. สร้างชั้นเรียนตัวอย่าง ---
-    const existingClasses = listClasses();
-    let sampleClass = existingClasses.find(c => c.instructor_id === instructor.id);
+    const defaultPassword = "123456";
 
-    if (!sampleClass) {
-        const now = new Date().toISOString();
-        sampleClass = {
-          id: generateId(),
-          instructor_id: instructor.id,
-          class_name: "พลศึกษา ม.6/1 (ตัวอย่าง)",
-          class_code: generateClassCode(),
-          created_at: now,
-        };
-        appendRow(SHEET_NAMES.CLASSES, HEADERS.Classes, sampleClass);
-        Logger.log(`Created sample class: ${sampleClass.class_name} with code ${sampleClass.class_code}`);
-    } else {
-        Logger.log(`Sample class "${sampleClass.class_name}" already exists.`);
-    }
-
-
-    // --- 3. สร้างนักเรียนตัวอย่าง 5 คน ---
-    const sampleStudents = [
-      { fullName: "สมชาย ใจดี", gender: "ชาย", birthdate: "2007-05-10" },
-      { fullName: "สมหญิง เก่งมาก", gender: "หญิง", birthdate: "2007-08-22" },
-      { fullName: "มานะ บากบั่น", gender: "ชาย", birthdate: "2007-03-15" },
-      { fullName: "ปิติ ยินดี", gender: "ชาย", birthdate: "2008-01-30" },
-      { fullName: "ชูใจ ใฝ่เรียน", gender: "หญิง", birthdate: "2007-11-05" },
+    const sampleClassBlueprints = [
+      {
+        className: "พลศึกษาม.6/1 (ตัวอย่าง)",
+        students: [
+          {
+            studentId: "M61-001",
+            fullName: "สมชาย ใจดี",
+            email: "somchai.m61@example.com",
+            gender: "male",
+            birthdate: "2007-05-10",
+            rosterNote: "หัวหน้าห้อง",
+            bmiEntries: [
+              {
+                recordedAt: "2025-01-15T09:00:00.000Z",
+                heightM: 1.74,
+                weightKg: 65.2,
+              },
+              {
+                recordedAt: "2025-02-20T09:00:00.000Z",
+                heightM: 1.75,
+                weightKg: 66.4,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-01-18T09:00:00.000Z", value: 19 },
+              { recordedAt: "2025-02-18T09:00:00.000Z", value: 24 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-02-18T09:00:00.000Z",
+                value: 46,
+                bodyWeightKg: 66.4,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-02-17T09:00:00.000Z", value: 35 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-02-17T09:00:00.000Z", value: 162 },
+            ],
+          },
+          {
+            studentId: "M61-002",
+            fullName: "สมหญิง เก่งมาก",
+            email: "somying.m61@example.com",
+            gender: "female",
+            birthdate: "2007-08-22",
+            rosterNote: "ชมรมลีดเดอร์",
+            bmiEntries: [
+              {
+                recordedAt: "2025-01-15T09:00:00.000Z",
+                heightM: 1.66,
+                weightKg: 53.5,
+              },
+              {
+                recordedAt: "2025-02-20T09:00:00.000Z",
+                heightM: 1.66,
+                weightKg: 54.2,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-01-19T09:00:00.000Z", value: 24 },
+              { recordedAt: "2025-02-19T09:00:00.000Z", value: 28 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-02-19T09:00:00.000Z",
+                value: 30,
+                bodyWeightKg: 54.2,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-02-18T09:00:00.000Z", value: 33 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-02-18T09:00:00.000Z", value: 150 },
+            ],
+          },
+          {
+            studentId: "M61-003",
+            fullName: "มานะ บากบั่น",
+            email: "mana.m61@example.com",
+            gender: "male",
+            birthdate: "2007-03-15",
+            rosterNote: "ชมรมฟุตบอล",
+            bmiEntries: [
+              {
+                recordedAt: "2025-01-14T09:00:00.000Z",
+                heightM: 1.78,
+                weightKg: 70.1,
+              },
+              {
+                recordedAt: "2025-02-18T09:00:00.000Z",
+                heightM: 1.78,
+                weightKg: 69.4,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-01-20T09:00:00.000Z", value: 16 },
+              { recordedAt: "2025-02-19T09:00:00.000Z", value: 21 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-02-19T09:00:00.000Z",
+                value: 44,
+                bodyWeightKg: 69.4,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-02-18T09:00:00.000Z", value: 29 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-02-18T09:00:00.000Z", value: 140 },
+            ],
+          },
+          {
+            studentId: "M61-004",
+            fullName: "ปิติ ยินดี",
+            email: "piti.m61@example.com",
+            gender: "male",
+            birthdate: "2008-01-30",
+            rosterNote: "ชมรมดนตรี",
+            bmiEntries: [
+              {
+                recordedAt: "2025-01-15T09:00:00.000Z",
+                heightM: 1.73,
+                weightKg: 59.3,
+              },
+              {
+                recordedAt: "2025-02-19T09:00:00.000Z",
+                heightM: 1.73,
+                weightKg: 60.0,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-01-22T09:00:00.000Z", value: 20 },
+              { recordedAt: "2025-02-20T09:00:00.000Z", value: 25 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-02-20T09:00:00.000Z",
+                value: 42,
+                bodyWeightKg: 60.0,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-02-19T09:00:00.000Z", value: 37 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-02-19T09:00:00.000Z", value: 170 },
+            ],
+          },
+          {
+            studentId: "M61-005",
+            fullName: "ชูใจ ใฝ่เรียน",
+            email: "chujai.m61@example.com",
+            gender: "female",
+            birthdate: "2007-11-05",
+            rosterNote: "ตัวแทนแข่งขันวิชาการ",
+            bmiEntries: [
+              {
+                recordedAt: "2025-01-17T09:00:00.000Z",
+                heightM: 1.63,
+                weightKg: 50.5,
+              },
+              {
+                recordedAt: "2025-02-20T09:00:00.000Z",
+                heightM: 1.63,
+                weightKg: 51.1,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-01-21T09:00:00.000Z", value: 26 },
+              { recordedAt: "2025-02-21T09:00:00.000Z", value: 30 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-02-21T09:00:00.000Z",
+                value: 29,
+                bodyWeightKg: 51.1,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-02-20T09:00:00.000Z", value: 32 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-02-20T09:00:00.000Z", value: 152 },
+            ],
+          },
+          {
+            studentId: "M61-006",
+            fullName: "อารีย์ สดใส",
+            email: "aree.m61@example.com",
+            gender: "female",
+            birthdate: "2007-12-12",
+            rosterNote: "ชมรมโยคะ",
+            bmiEntries: [
+              {
+                recordedAt: "2025-01-18T09:00:00.000Z",
+                heightM: 1.6,
+                weightKg: 48.0,
+              },
+              {
+                recordedAt: "2025-02-21T09:00:00.000Z",
+                heightM: 1.6,
+                weightKg: 48.6,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-01-21T09:00:00.000Z", value: 25 },
+              { recordedAt: "2025-02-21T09:00:00.000Z", value: 29 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-02-21T09:00:00.000Z",
+                value: 27,
+                bodyWeightKg: 48.6,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-02-21T09:00:00.000Z", value: 34 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-02-21T09:00:00.000Z", value: 148 },
+            ],
+          },
+        ],
+      },
+      {
+        className: "การออกกำลังกายเพื่อสุขภาพ",
+        students: [
+          {
+            studentId: "FIT-201",
+            fullName: "กิตติพงษ์ แข็งแรง",
+            email: "kittipong.fit@example.com",
+            gender: "male",
+            birthdate: "2006-12-12",
+            rosterNote: "ทีมบาสเกตบอล",
+            bmiEntries: [
+              {
+                recordedAt: "2025-03-10T09:00:00.000Z",
+                heightM: 1.8,
+                weightKg: 72.0,
+              },
+              {
+                recordedAt: "2025-04-15T09:00:00.000Z",
+                heightM: 1.8,
+                weightKg: 71.2,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-03-11T09:00:00.000Z", value: 20 },
+              { recordedAt: "2025-04-15T09:00:00.000Z", value: 26 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-04-15T09:00:00.000Z",
+                value: 48,
+                bodyWeightKg: 71.2,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-04-14T09:00:00.000Z", value: 38 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-04-14T09:00:00.000Z", value: 175 },
+            ],
+          },
+          {
+            studentId: "FIT-202",
+            fullName: "รุ่งนภา สดชื่น",
+            email: "roongnapa.fit@example.com",
+            gender: "female",
+            birthdate: "2007-04-09",
+            rosterNote: "ชมรมแอโรบิก",
+            bmiEntries: [
+              {
+                recordedAt: "2025-03-11T09:00:00.000Z",
+                heightM: 1.65,
+                weightKg: 56.0,
+              },
+              {
+                recordedAt: "2025-04-16T09:00:00.000Z",
+                heightM: 1.65,
+                weightKg: 55.4,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-03-12T09:00:00.000Z", value: 27 },
+              { recordedAt: "2025-04-16T09:00:00.000Z", value: 31 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-04-16T09:00:00.000Z",
+                value: 32,
+                bodyWeightKg: 55.4,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-04-15T09:00:00.000Z", value: 34 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-04-15T09:00:00.000Z", value: 160 },
+            ],
+          },
+          {
+            studentId: "FIT-203",
+            fullName: "ศรัทธา ตั้งใจ",
+            email: "sattha.fit@example.com",
+            gender: "male",
+            birthdate: "2006-10-21",
+            rosterNote: "ทีมวิ่งผลัด",
+            bmiEntries: [
+              {
+                recordedAt: "2025-03-09T09:00:00.000Z",
+                heightM: 1.76,
+                weightKg: 68.5,
+              },
+              {
+                recordedAt: "2025-04-14T09:00:00.000Z",
+                heightM: 1.76,
+                weightKg: 68.0,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-03-12T09:00:00.000Z", value: 22 },
+              { recordedAt: "2025-04-16T09:00:00.000Z", value: 27 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-04-16T09:00:00.000Z",
+                value: 45,
+                bodyWeightKg: 68.0,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-04-15T09:00:00.000Z", value: 36 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-04-15T09:00:00.000Z", value: 168 },
+            ],
+          },
+          {
+            studentId: "FIT-204",
+            fullName: "จิราภรณ์ สารีบุตร",
+            email: "jiraporn.fit@example.com",
+            gender: "female",
+            birthdate: "2007-03-02",
+            rosterNote: "ทีมบาสหญิง",
+            bmiEntries: [
+              {
+                recordedAt: "2025-03-10T09:00:00.000Z",
+                heightM: 1.64,
+                weightKg: 52.1,
+              },
+              {
+                recordedAt: "2025-04-15T09:00:00.000Z",
+                heightM: 1.64,
+                weightKg: 52.5,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-03-13T09:00:00.000Z", value: 25 },
+              { recordedAt: "2025-04-17T09:00:00.000Z", value: 29 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-04-17T09:00:00.000Z",
+                value: 28,
+                bodyWeightKg: 52.5,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-04-16T09:00:00.000Z", value: 33 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-04-16T09:00:00.000Z", value: 154 },
+            ],
+          },
+          {
+            studentId: "FIT-205",
+            fullName: "วิชิต กล้าหาญ",
+            email: "wichit.fit@example.com",
+            gender: "male",
+            birthdate: "2006-07-18",
+            rosterNote: "นักกรีฑา",
+            bmiEntries: [
+              {
+                recordedAt: "2025-03-08T09:00:00.000Z",
+                heightM: 1.82,
+                weightKg: 78.0,
+              },
+              {
+                recordedAt: "2025-04-14T09:00:00.000Z",
+                heightM: 1.82,
+                weightKg: 77.2,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-03-12T09:00:00.000Z", value: 18 },
+              { recordedAt: "2025-04-16T09:00:00.000Z", value: 23 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-04-16T09:00:00.000Z",
+                value: 50,
+                bodyWeightKg: 77.2,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-04-15T09:00:00.000Z", value: 32 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-04-15T09:00:00.000Z", value: 138 },
+            ],
+          },
+        ],
+      },
+      {
+        className: "การออกกำลังกายเพื่อสุขภาพ ห้อง 2",
+        students: [
+          {
+            studentId: "FIT2-301",
+            fullName: "สุเนตร ว่องไว",
+            email: "sunet.active@example.com",
+            gender: "male",
+            birthdate: "2007-01-14",
+            rosterNote: "ชมรมแบดมินตัน",
+            bmiEntries: [
+              {
+                recordedAt: "2025-04-10T09:00:00.000Z",
+                heightM: 1.79,
+                weightKg: 68.8,
+              },
+              {
+                recordedAt: "2025-05-20T09:00:00.000Z",
+                heightM: 1.79,
+                weightKg: 69.5,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-04-12T09:00:00.000Z", value: 23 },
+              { recordedAt: "2025-05-21T09:00:00.000Z", value: 27 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-05-21T09:00:00.000Z",
+                value: 47,
+                bodyWeightKg: 69.5,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-05-20T09:00:00.000Z", value: 36 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-05-20T09:00:00.000Z", value: 172 },
+            ],
+          },
+          {
+            studentId: "FIT2-302",
+            fullName: "พรทิพย์ ใจดี",
+            email: "porntip.active@example.com",
+            gender: "female",
+            birthdate: "2007-06-25",
+            rosterNote: "ชมรมเต้น",
+            bmiEntries: [
+              {
+                recordedAt: "2025-04-11T09:00:00.000Z",
+                heightM: 1.62,
+                weightKg: 49.8,
+              },
+              {
+                recordedAt: "2025-05-21T09:00:00.000Z",
+                heightM: 1.62,
+                weightKg: 50.4,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-04-13T09:00:00.000Z", value: 28 },
+              { recordedAt: "2025-05-22T09:00:00.000Z", value: 31 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-05-22T09:00:00.000Z",
+                value: 29,
+                bodyWeightKg: 50.4,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-05-21T09:00:00.000Z", value: 33 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-05-21T09:00:00.000Z", value: 156 },
+            ],
+          },
+          {
+            studentId: "FIT2-303",
+            fullName: "นพดล พากเพียร",
+            email: "nopphon.active@example.com",
+            gender: "male",
+            birthdate: "2006-11-05",
+            rosterNote: "ทีมว่ายน้ำ",
+            bmiEntries: [
+              {
+                recordedAt: "2025-04-09T09:00:00.000Z",
+                heightM: 1.81,
+                weightKg: 74.0,
+              },
+              {
+                recordedAt: "2025-05-19T09:00:00.000Z",
+                heightM: 1.81,
+                weightKg: 73.2,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-04-12T09:00:00.000Z", value: 21 },
+              { recordedAt: "2025-05-21T09:00:00.000Z", value: 26 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-05-21T09:00:00.000Z",
+                value: 46,
+                bodyWeightKg: 73.2,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-05-20T09:00:00.000Z", value: 34 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-05-20T09:00:00.000Z", value: 166 },
+            ],
+          },
+          {
+            studentId: "FIT2-304",
+            fullName: "ทิพย์สุดา ศรีสุข",
+            email: "thipsuda.active@example.com",
+            gender: "female",
+            birthdate: "2007-09-12",
+            rosterNote: "โครงการลดน้ำหนัก",
+            bmiEntries: [
+              {
+                recordedAt: "2025-04-11T09:00:00.000Z",
+                heightM: 1.58,
+                weightKg: 54.2,
+              },
+              {
+                recordedAt: "2025-05-22T09:00:00.000Z",
+                heightM: 1.58,
+                weightKg: 53.6,
+              },
+            ],
+            sitAndReachEntries: [
+              { recordedAt: "2025-04-13T09:00:00.000Z", value: 22 },
+              { recordedAt: "2025-05-22T09:00:00.000Z", value: 26 },
+            ],
+            handGripEntries: [
+              {
+                recordedAt: "2025-05-22T09:00:00.000Z",
+                value: 27,
+                bodyWeightKg: 53.6,
+              },
+            ],
+            chairStandEntries: [
+              { recordedAt: "2025-05-21T09:00:00.000Z", value: 31 },
+            ],
+            stepUpEntries: [
+              { recordedAt: "2025-05-21T09:00:00.000Z", value: 149 },
+            ],
+          },
+        ],
+      },
     ];
 
-    const standards = listStandards();
-    let createdStudentCount = 0;
-
-    for (const studentData of sampleStudents) {
-      const studentEmail = `${studentData.fullName.split(' ')[0].toLowerCase()}@wth-student.com`;
-      // เช็คว่านักเรียนคนนี้ถูกสร้างไปแล้วหรือยัง
-      if (users.find(u => u.email === studentEmail)) {
-        Logger.log(`Student ${studentEmail} already exists. Skipping.`);
-        continue;
+    const ageAt = (birthdate, recordedAt) => {
+      if (!birthdate) return 0;
+      const birth = new Date(birthdate);
+      const ref = recordedAt ? new Date(recordedAt) : new Date();
+      let age = ref.getFullYear() - birth.getFullYear();
+      const monthDiff = ref.getMonth() - birth.getMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && ref.getDate() < birth.getDate())) {
+        age -= 1;
       }
-      
-      const now = new Date().toISOString();
-      const student = {
+      return age;
+    };
+
+    const ensureStudentRecord = (blueprint, klass) => {
+      const emailKey = String(blueprint.email || "").toLowerCase();
+      const nowIso = new Date().toISOString();
+      let student = userIndex.get(emailKey);
+      if (!student) {
+        student = {
+          id: generateId(),
+          role: "student",
+          full_name: blueprint.fullName,
+          email: emailKey,
+          password_hash: hashPassword(blueprint.password || defaultPassword),
+          gender: blueprint.gender,
+          birthdate: blueprint.birthdate,
+          class_id: klass.id,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        appendRow(SHEET_NAMES.USERS, HEADERS.Users, student);
+        users.push(student);
+        userIndex.set(emailKey, student);
+        Logger.log(`Created sample student: ${student.full_name} (${emailKey})`);
+        return { record: student, created: true };
+      }
+
+      if (student.class_id !== klass.id) {
+        updateUserClass(student.id, klass.id);
+        student.class_id = klass.id;
+      }
+
+      return { record: student, created: false };
+    };
+
+    const ensureResult = (studentId, testType, recordedAt, payload) => {
+      if (!recordedAt) return false;
+      const key = `${studentId}|${testType}|${recordedAt}`;
+      if (resultsKey.has(key)) {
+        return false;
+      }
+      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
         id: generateId(),
-        role: "student",
-        full_name: studentData.fullName,
-        email: studentEmail,
-        password_hash: hashPassword("123456"), // รหัสผ่านเริ่มต้น
-        gender: studentData.gender,
-        birthdate: studentData.birthdate,
-        class_id: sampleClass.id,
-        created_at: now,
-        updated_at: now,
-      };
-      appendRow(SHEET_NAMES.USERS, HEADERS.Users, student);
-      Logger.log(`Created student: ${student.full_name}`);
-      createdStudentCount++;
+        user_id: studentId,
+        user_full_name:userFullName,           // ⬅️ NEW
 
-      // --- 4. สร้างผลการทดสอบตัวอย่างสำหรับนักเรียนแต่ละคน ---
-      const age = calculateAge(student.birthdate);
-      const gender = normalizeGender(student.gender);
-      
-      // BMI
-      const heightM = (gender === 'male' ? 1.75 : 1.62) + (Math.random() * 0.1 - 0.05);
-      const weightKg = (gender === 'male' ? 65 : 55) + (Math.random() * 10 - 5);
+        test_type: testType,
+        recorded_at: recordedAt,
+        value: payload.value,
+        derived_value:
+          payload.derivedValue !== undefined ? payload.derivedValue : payload.value,
+        evaluation: payload.evaluation || "",
+        notes: payload.notes || "",
+      });
+      resultsKey.add(key);
+      return true;
+    };
+
+    const addBmiEntry = (student, entry) => {
+      if (!entry || typeof entry.weightKg !== "number" || typeof entry.heightM !== "number") {
+        return { added: false, weightKg: null };
+      }
+      const recordedAt = entry.recordedAt || new Date().toISOString();
+      const heightM = entry.heightM;
+      const weightKg = entry.weightKg;
       const bmi = roundNumber(weightKg / (heightM * heightM), 2);
-      const bmiEval = findStandardMatch(standards, 'bmi', gender, age, bmi)?.category || "ไม่มีเกณฑ์";
-      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
-          id: generateId(), user_id: student.id, test_type: 'bmi', recorded_at: now, 
-          value: weightKg, derived_value: bmi, evaluation: bmiEval, notes: `สูง ${heightM.toFixed(2)} ม.`
+      const gender = normalizeGender(student.gender);
+      const age = ageAt(student.birthdate, recordedAt);
+      const match = findStandardMatch(standards, "bmi", gender, age, bmi);
+      const evaluation = match ? match.category : "ไม่มีเกณฑ์";
+      const added = ensureResult(student.id, "bmi", recordedAt, {
+        value: roundNumber(weightKg, 2),
+        derivedValue: bmi,
+        evaluation,
+        notes: entry.notes || `สูง ${heightM.toFixed(2)} ม.`,
+      });
+      return { added, weightKg };
+    };
+
+    const addSitAndReachEntry = (student, entry) => {
+      if (!entry || typeof entry.value !== "number") return false;
+      const recordedAt = entry.recordedAt || new Date().toISOString();
+      const value = roundNumber(entry.value, 2);
+      const gender = normalizeGender(student.gender);
+      const age = ageAt(student.birthdate, recordedAt);
+      const match = findStandardMatch(standards, "sit_and_reach", gender, age, value);
+      const evaluation = match ? match.category : "ไม่มีเกณฑ์";
+      return ensureResult(student.id, "sit_and_reach", recordedAt, {
+        value,
+        evaluation,
+        notes: entry.notes || "",
+      });
+    };
+
+    const addHandGripEntry = (student, entry, fallbackWeight) => {
+      if (!entry || typeof entry.value !== "number") return false;
+      const recordedAt = entry.recordedAt || new Date().toISOString();
+      const grip = roundNumber(entry.value, 2);
+      const bodyWeight = entry.bodyWeightKg || fallbackWeight || grip;
+      const ratio = bodyWeight ? roundNumber(grip / bodyWeight, 2) : grip;
+      const gender = normalizeGender(student.gender);
+      const age = ageAt(student.birthdate, recordedAt);
+      const match = findStandardMatch(standards, "hand_grip", gender, age, ratio);
+      const evaluation = match ? match.category : "ไม่มีเกณฑ์";
+      return ensureResult(student.id, "hand_grip", recordedAt, {
+        value: grip,
+        derivedValue: ratio,
+        evaluation,
+        notes:
+          entry.notes ||
+          `น้ำหนักตัว ${roundNumber(bodyWeight, 2)} กก.`,
+      });
+    };
+
+    const addChairStandEntry = (student, entry) => {
+      if (!entry || typeof entry.value !== "number") return false;
+      const recordedAt = entry.recordedAt || new Date().toISOString();
+      const value = Math.round(entry.value);
+      const gender = normalizeGender(student.gender);
+      const age = ageAt(student.birthdate, recordedAt);
+      const match = findStandardMatch(standards, "chair_stand", gender, age, value);
+      const evaluation = match ? match.category : "ไม่มีเกณฑ์";
+      return ensureResult(student.id, "chair_stand", recordedAt, {
+        value,
+        evaluation,
+        notes: entry.notes || "",
+      });
+    };
+
+    const addStepUpEntry = (student, entry) => {
+      if (!entry || typeof entry.value !== "number") return false;
+      const recordedAt = entry.recordedAt || new Date().toISOString();
+      const value = Math.round(entry.value);
+      const gender = normalizeGender(student.gender);
+      const age = ageAt(student.birthdate, recordedAt);
+      const match = findStandardMatch(standards, "step_up", gender, age, value);
+      const evaluation = match ? match.category : "ไม่มีเกณฑ์";
+      return ensureResult(student.id, "step_up", recordedAt, {
+        value,
+        evaluation,
+        notes: entry.notes || "",
+      });
+    };
+
+    let createdStudents = 0;
+    let createdResults = 0;
+
+    sampleClassBlueprints.forEach((classBlueprint) => {
+      let klass = classes.find(
+        (c) =>
+          c.instructor_id === instructor.id &&
+          c.class_name === classBlueprint.className,
+      );
+      if (!klass) {
+        const nowIso = new Date().toISOString();
+        klass = {
+          id: generateId(),
+          instructor_id: instructor.id,
+          class_name: classBlueprint.className,
+          class_code: generateClassCode(),
+          created_at: nowIso,
+        };
+        appendRow(SHEET_NAMES.CLASSES, HEADERS.Classes, klass);
+        classes.push(klass);
+        Logger.log(
+          `Created sample class: ${classBlueprint.className} (${klass.class_code})`,
+        );
+      } else {
+        Logger.log(`Using existing class: ${classBlueprint.className}`);
+      }
+
+      const rosterRows = [];
+
+      classBlueprint.students.forEach((studentBlueprint) => {
+        const { record: studentRecord, created } = ensureStudentRecord(
+          studentBlueprint,
+          klass,
+        );
+        if (created) {
+          createdStudents += 1;
+        }
+
+        const rosterGender = normalizeGender(
+          studentBlueprint.gender || studentRecord.gender,
+        );
+        rosterRows.push([
+          studentBlueprint.studentId,
+          studentBlueprint.fullName,
+          studentBlueprint.email,
+          rosterGender,
+          studentBlueprint.birthdate,
+          studentBlueprint.rosterNote || "บัญชีตัวอย่าง",
+        ]);
+
+        let latestWeight = null;
+
+        if (Array.isArray(studentBlueprint.bmiEntries)) {
+          studentBlueprint.bmiEntries.forEach((entry) => {
+            const result = addBmiEntry(studentRecord, entry);
+            if (result) {
+              latestWeight = result.weightKg;
+              if (result.added) {
+                createdResults += 1;
+              }
+            }
+          });
+        }
+
+        if (Array.isArray(studentBlueprint.sitAndReachEntries)) {
+          studentBlueprint.sitAndReachEntries.forEach((entry) => {
+            if (addSitAndReachEntry(studentRecord, entry)) {
+              createdResults += 1;
+            }
+          });
+        }
+
+        if (Array.isArray(studentBlueprint.handGripEntries)) {
+          studentBlueprint.handGripEntries.forEach((entry) => {
+            if (addHandGripEntry(studentRecord, entry, latestWeight)) {
+              createdResults += 1;
+            }
+          });
+        }
+
+        if (Array.isArray(studentBlueprint.chairStandEntries)) {
+          studentBlueprint.chairStandEntries.forEach((entry) => {
+            if (addChairStandEntry(studentRecord, entry)) {
+              createdResults += 1;
+            }
+          });
+        }
+
+        if (Array.isArray(studentBlueprint.stepUpEntries)) {
+          studentBlueprint.stepUpEntries.forEach((entry) => {
+            if (addStepUpEntry(studentRecord, entry)) {
+              createdResults += 1;
+            }
+          });
+        }
       });
 
-      // Sit and Reach
-      const sitReachVal = 15 + Math.floor(Math.random() * 10);
-      const sitReachEval = findStandardMatch(standards, 'sit_and_reach', gender, age, sitReachVal)?.category || "ไม่มีเกณฑ์";
-      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
-          id: generateId(), user_id: student.id, test_type: 'sit_and_reach', recorded_at: now, 
-          value: sitReachVal, derived_value: sitReachVal, evaluation: sitReachEval, notes: ""
-      });
+      createClassRosterSheet(klass, rosterRows);
+    });
 
-      // Hand Grip
-      const handGripVal = (gender === 'male' ? 45 : 28) + (Math.random() * 10 - 5);
-      const handGripRatio = roundNumber(handGripVal / weightKg, 2);
-      const handGripEval = findStandardMatch(standards, 'hand_grip', gender, age, handGripRatio)?.category || "ไม่มีเกณฑ์";
-      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
-          id: generateId(), user_id: student.id, test_type: 'hand_grip', recorded_at: now,
-          value: handGripVal, derived_value: handGripRatio, evaluation: handGripEval, notes: `น้ำหนัก ${weightKg} กก.`
-      });
-    }
-     Logger.log(`Sample data population completed. Created ${createdStudentCount} new students and their test results.`);
-
+    Logger.log(
+      `Sample data population completed. New students: ${createdStudents}, new test records: ${createdResults}.`,
+    );
   } catch (error) {
     Logger.log(`Error during sample data population: ${error.message}`);
   }
 }
+
+/**
+ * ✅ เติม “ข้อมูลเดโม่สำหรับทดสอบครบทุกกรณี”
+ * - สร้างคลาส DEMO – เกณฑ์ครบทุกกรณี
+ * - สร้าง 11 คน:
+ *    (1) ตัวอย่างครบถ้วน: มีบันทึกสมรรถภาพทุกชนิด + สัดส่วนร่างกาย before/after ครบทุกช่อง
+ *    (2-6) ชาย 5 คน ครอบคลุมผลประเมิน: ต่ำมาก / ต่ำ / ปานกลาง / ดี / ดีมาก
+ *    (7-11) หญิง 5 คน ครอบคลุมผลประเมิน: ต่ำมาก / ต่ำ / ปานกลาง / ดี / ดีมาก
+ * - ทุกคนมีผลทดสอบ: bmi, sit_and_reach, hand_grip, chair_stand, step_up (ช่วงอายุ 19–24)
+ * - ค่าที่ใส่ถูกเลือกให้ตก “ช่วงเกณฑ์” ของ STANDARD_DATA ที่ประกาศไว้ในไฟล์นี้
+ *
+ * วิธีใช้: เปิด Apps Script → รันฟังก์ชัน populateDemoFullCoverage() ครั้งเดียว
+ */
+function populateDemoFullCoverage() {
+  const standards = listStandards();
+  const nowIso = new Date().toISOString();
+
+  // ---------- helpers ----------
+  const ensureClass = (name) => {
+    const instructor =
+      listUsers().find(u => u.email === "admin@wth.ac.th") ||
+      listUsers().find(u => u.role === "instructor");
+    if (!instructor) throw new Error("ไม่พบครูผู้สอน โปรดรัน createDefaultAdmin() ก่อน");
+
+    let klass = listClasses().find(c => c.instructor_id === instructor.id && c.class_name === name);
+    if (!klass) {
+      klass = {
+        id: generateId(),
+        instructor_id: instructor.id,
+        class_name: name,
+        class_code: generateClassCode(),
+        created_at: nowIso,
+      };
+      appendRow(SHEET_NAMES.CLASSES, HEADERS.Classes, klass);
+    }
+    return { klass, instructor };
+  };
+
+  const ensureStudent = (klass, { fullName, email, gender, birthdate }) => {
+    const emailKey = String(email || "").toLowerCase();
+    const existed = listUsers().find(u => u.email && String(u.email).toLowerCase() === emailKey);
+    if (existed) {
+      if (existed.class_id !== klass.id) updateUserClass(existed.id, klass.id);
+      return existed;
+    }
+    const user = {
+      id: generateId(),
+      role: "student",
+      full_name: fullName,
+      email: emailKey,
+      password_hash: hashPassword("123456"),
+      gender: normalizeGender(gender),
+      birthdate,
+      class_id: klass.id,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    appendRow(SHEET_NAMES.USERS, HEADERS.Users, user);
+    return user;
+  };
+
+  const ageAt = (birthdate, recordedAt) => {
+    if (!birthdate) return 0;
+    const birth = new Date(birthdate);
+    const ref = recordedAt ? new Date(recordedAt) : new Date();
+    let age = ref.getFullYear() - birth.getFullYear();
+    const m = ref.getMonth() - birth.getMonth();
+    if (m < 0 || (m === 0 && ref.getDate() < birth.getDate())) age--;
+    return age;
+  };
+
+  const addTest = (user, { testType, recordedAt, rawValue, note, weightKg, heightM }) => {
+    const recAt = recordedAt || new Date().toISOString();
+    let value = rawValue;
+    let derived = rawValue;
+
+    if (testType === "bmi") {
+      // ถ้ามีส่วนสูง/น้ำหนัก จะคำนวณ BMI ให้ และเก็บน้ำหนักไว้ใน value
+      if (typeof weightKg !== "number" || typeof heightM !== "number") {
+        throw new Error("BMI ต้องระบุ weightKg และ heightM");
+      }
+      const bmi = roundNumber(Number(weightKg) / Math.pow(Number(heightM), 2), 2);
+      value = roundNumber(weightKg, 2);
+      derived = bmi;
+    } else if (testType === "hand_grip") {
+      // value = ค่าแรงบีบ (กก.), derived = อัตราส่วนต่อ นน.ตัว
+      const bw = typeof weightKg === "number" ? weightKg : 60;
+      derived = roundNumber(Number(value) / Number(bw), 2);
+    }
+
+    // match กับเกณฑ์
+    const g = normalizeGender(user.gender);
+    const evalAge = ageAt(user.birthdate, recAt);
+    const matched = findStandardMatch(standards, testType, g, evalAge, Number(derived));
+    const evaluation = matched ? matched.category : "ไม่มีเกณฑ์อ้างอิง";
+
+    appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, {
+      id: generateId(),
+      user_id: user.id,
+      test_type: testType,
+      recorded_at: recAt,
+      value: roundNumber(Number(value), 2),
+      derived_value: roundNumber(Number(derived), 2),
+      evaluation,
+      notes: note || "",
+    });
+  };
+
+  const addBody = (user, phase, recordedAt, m) => {
+    const headers = HEADERS.BodyMeasurements;
+    const sheet = getSheet(SHEET_NAMES.BODY_MEASUREMENTS);
+    ensureSheetHasHeaders(sheet, headers);
+    const record = {
+      id: generateId(),
+      user_id: user.id,
+          user_full_name: user.full_name || user.fullName || "",  // ⬅️ NEW
+
+      phase,
+      recorded_at: recordedAt,
+      muscular_strength: m.muscularStrength,
+      muscular_endurance: m.muscularEndurance,
+      flexibility: m.flexibility,
+      bmi: m.bmi,
+      cardio_respiratory_endurance: m.cardioRespiratoryEndurance,
+      weight: m.weight,
+      height: m.height,
+      pulse: m.pulse,
+      neck: m.neck,
+      shoulder_left: m.shoulderLeft,
+      shoulder_right: m.shoulderRight,
+      upper_arm_left: m.upperArmLeft,
+      upper_arm_right: m.upperArmRight,
+      wrist_left: m.wristLeft,
+      wrist_right: m.wristRight,
+      chest: m.chest,
+      abdomen: m.abdomen,
+      waist: m.waist,
+      hip: m.hip,
+      thigh_left: m.thighLeft,
+      thigh_right: m.thighRight,
+      calf_left: m.calfLeft,
+      calf_right: m.calfRight,
+      ankle_left: m.ankleLeft,
+      ankle_right: m.ankleRight,
+      notes: m.notes || "",
+    };
+    const row = headers.map(h => (record[h] !== undefined ? record[h] : ""));
+    sheet.appendRow(row);
+  };
+
+  // ---------- เริ่มสร้างข้อมูล ----------
+  const { klass } = ensureClass("DEMO – เกณฑ์ครบทุกกรณี");
+
+  // (1) นักเรียนตัวอย่าง “ครบถ้วน” (ชาย อายุ ~19)
+  const demoFull = ensureStudent(klass, {
+    fullName: "เดโม่ ครบถ้วน",
+    email: "demo.full@example.com",
+    gender: "male",
+    birthdate: "2006-12-15", // ~18–19y ในปี 2025
+  });
+
+  // บันทึกสัดส่วน before / after ครบทุกฟิลด์
+  addBody(demoFull, "before", "2025-01-10T09:00:00.000Z", {
+    muscularStrength: 36, muscularEndurance: 28, flexibility: 22, bmi: 22.8,
+    cardioRespiratoryEndurance: 165, weight: 68.0, height: 175, pulse: 78,
+    neck: 36, shoulderLeft: 48, shoulderRight: 48, upperArmLeft: 29, upperArmRight: 29,
+    wristLeft: 16, wristRight: 16, chest: 92, abdomen: 82, waist: 80, hip: 95,
+    thighLeft: 54, thighRight: 54, calfLeft: 36, calfRight: 36, ankleLeft: 23, ankleRight: 23,
+    notes: "ก่อนเรียน – ค่าตั้งต้น"
+  });
+  addBody(demoFull, "after", "2025-03-10T09:00:00.000Z", {
+    muscularStrength: 42, muscularEndurance: 34, flexibility: 27, bmi: 22.2,
+    cardioRespiratoryEndurance: 175, weight: 67.0, height: 175, pulse: 72,
+    neck: 36.5, shoulderLeft: 49, shoulderRight: 49, upperArmLeft: 30, upperArmRight: 30,
+    wristLeft: 16, wristRight: 16, chest: 94, abdomen: 80, waist: 79, hip: 96,
+    thighLeft: 55, thighRight: 55, calfLeft: 36.5, calfRight: 36.5, ankleLeft: 23, ankleRight: 23,
+    notes: "หลังเรียน – พัฒนาขึ้นหลายด้าน"
+  });
+
+  // สมรรถภาพ (ก่อน/หลัง) ครบทุกชนิด
+  addTest(demoFull, { testType: "bmi", recordedAt: "2025-01-10T09:05:00.000Z", weightKg: 68.0, heightM: 1.75, rawValue: 68.0, note: "ก่อนเรียน" });
+  addTest(demoFull, { testType: "bmi", recordedAt: "2025-03-10T09:05:00.000Z", weightKg: 67.0, heightM: 1.75, rawValue: 67.0, note: "หลังเรียน" });
+  addTest(demoFull, { testType: "sit_and_reach", recordedAt: "2025-01-10T09:10:00.000Z", rawValue: 20, note: "ก่อนเรียน" });
+  addTest(demoFull, { testType: "sit_and_reach", recordedAt: "2025-03-10T09:10:00.000Z", rawValue: 26, note: "หลังเรียน" });
+  addTest(demoFull, { testType: "hand_grip", recordedAt: "2025-01-10T09:15:00.000Z", rawValue: 42, weightKg: 68.0, note: "ก่อนเรียน" });
+  addTest(demoFull, { testType: "hand_grip", recordedAt: "2025-03-10T09:15:00.000Z", rawValue: 48, weightKg: 67.0, note: "หลังเรียน" });
+  addTest(demoFull, { testType: "chair_stand", recordedAt: "2025-01-10T09:20:00.000Z", rawValue: 34, note: "ก่อนเรียน" });
+  addTest(demoFull, { testType: "chair_stand", recordedAt: "2025-03-10T09:20:00.000Z", rawValue: 41, note: "หลังเรียน" });
+  addTest(demoFull, { testType: "step_up", recordedAt: "2025-01-10T09:25:00.000Z", rawValue: 158, note: "ก่อนเรียน" });
+  addTest(demoFull, { testType: "step_up", recordedAt: "2025-03-10T09:25:00.000Z", rawValue: 175, note: "หลังเรียน" });
+
+  // ---------- ชุด “ครอบคลุมทุกเกณฑ์” ----------
+  // หมายเหตุ: ใช้อายุ 19–24 เพื่อจับคู่ตารางช่วงนี้ (ตาม STANDARD_DATA)
+  // ชาย (5 ระดับ)
+  const males = [
+    {
+      label: "ต่ำมาก",
+      fullName: "เดโม่ ชาย ต่ำมาก",
+      email: "demo.male.min@example.com",
+      // เลือกค่าให้อยู่ในช่วง “ต่ำมาก” ของแต่ละการทดสอบ
+      plan: {
+        heightM: 1.75, weightKgForBmi: 41.3, bmiNote: "BMI~13.5",
+        sitAndReach: 1, handGripKg: 25, bodyWeightForGrip: 60,
+        chairStand: 30, stepUp: 110
+      }
+    },
+    {
+      label: "ต่ำ",
+      fullName: "เดโม่ ชาย ต่ำ",
+      email: "demo.male.low@example.com",
+      plan: {
+        heightM: 1.75, weightKgForBmi: 52.0, bmiNote: "BMI~17.0 (ผอม)",
+        sitAndReach: 6, handGripKg: 31, bodyWeightForGrip: 60, // 0.52 ≈ ต่ำ
+        chairStand: 33, stepUp: 130
+      }
+    },
+    {
+      label: "ปานกลาง",
+      fullName: "เดโม่ ชาย ปานกลาง",
+      email: "demo.male.mid@example.com",
+      plan: {
+        heightM: 1.75, weightKgForBmi: 62.0, bmiNote: "BMI~20.2 (ผอม/ใกล้สมส่วน)",
+        sitAndReach: 12, handGripKg: 41, bodyWeightForGrip: 65, // ≈0.63 (ปานกลาง)
+        chairStand: 42, stepUp: 150
+      }
+    },
+    {
+      label: "ดี",
+      fullName: "เดโม่ ชาย ดี",
+      email: "demo.male.good@example.com",
+      plan: {
+        heightM: 1.75, weightKgForBmi: 68.0, bmiNote: "BMI~22.2 (สมส่วน)",
+        sitAndReach: 19, handGripKg: 45, bodyWeightForGrip: 62, // ≈0.73 (ดี)
+        chairStand: 48, stepUp: 170
+      }
+    },
+    {
+      label: "ดีมาก",
+      fullName: "เดโม่ ชาย ดีมาก",
+      email: "demo.male.vgood@example.com",
+      plan: {
+        heightM: 1.75, weightKgForBmi: 77.3, bmiNote: "BMI~25.2 (ท้วม)",
+        sitAndReach: 26, handGripKg: 52, bodyWeightForGrip: 63, // ≈0.83 (ดีมาก)
+        chairStand: 55, stepUp: 190
+      }
+    },
+  ];
+
+  males.forEach(m => {
+    const u = ensureStudent(klass, {
+      fullName: m.fullName,
+      email: m.email,
+      gender: "male",
+      birthdate: "2006-08-15",
+    });
+    addTest(u, { testType: "bmi", recordedAt: "2025-02-01T09:00:00.000Z", weightKg: m.plan.weightKgForBmi, heightM: m.plan.heightM, rawValue: m.plan.weightKgForBmi, note: m.plan.bmiNote });
+    addTest(u, { testType: "sit_and_reach", recordedAt: "2025-02-01T09:10:00.000Z", rawValue: m.plan.sitAndReach, note: m.label });
+    addTest(u, { testType: "hand_grip", recordedAt: "2025-02-01T09:15:00.000Z", rawValue: m.plan.handGripKg, weightKg: m.plan.bodyWeightForGrip, note: m.label });
+    addTest(u, { testType: "chair_stand", recordedAt: "2025-02-01T09:20:00.000Z", rawValue: m.plan.chairStand, note: m.label });
+    addTest(u, { testType: "step_up", recordedAt: "2025-02-01T09:25:00.000Z", rawValue: m.plan.stepUp, note: m.label });
+  });
+
+  // หญิง (5 ระดับ)
+  const females = [
+    {
+      label: "ต่ำมาก",
+      fullName: "เดโม่ หญิง ต่ำมาก",
+      email: "demo.female.min@example.com",
+      plan: {
+        heightM: 1.62, weightKgForBmi: 35.5, bmiNote: "BMI~13.5",
+        sitAndReach: 0, handGripKg: 18, bodyWeightForGrip: 48, // 0.375
+        chairStand: 23, stepUp: 100
+      }
+    },
+    {
+      label: "ต่ำ",
+      fullName: "เดโม่ หญิง ต่ำ",
+      email: "demo.female.low@example.com",
+      plan: {
+        heightM: 1.62, weightKgForBmi: 44.5, bmiNote: "BMI~17.0 (ผอม)",
+        sitAndReach: 6, handGripKg: 22, bodyWeightForGrip: 50, // 0.44
+        chairStand: 26, stepUp: 120
+      }
+    },
+    {
+      label: "ปานกลาง",
+      fullName: "เดโม่ หญิง ปานกลาง",
+      email: "demo.female.mid@example.com",
+      plan: {
+        heightM: 1.62, weightKgForBmi: 53.0, bmiNote: "BMI~20.2 (ผอม/ใกล้สมส่วน)",
+        sitAndReach: 10, handGripKg: 26, bodyWeightForGrip: 48, // ≈0.54 (ปานกลาง)
+        chairStand: 31, stepUp: 140
+      }
+    },
+    {
+      label: "ดี",
+      fullName: "เดโม่ หญิง ดี",
+      email: "demo.female.good@example.com",
+      plan: {
+        heightM: 1.62, weightKgForBmi: 58.4, bmiNote: "BMI~22.3 (สมส่วน)",
+        sitAndReach: 16, handGripKg: 30, bodyWeightForGrip: 52, // ≈0.58–0.59 (ดี)
+        chairStand: 39, stepUp: 165
+      }
+    },
+    {
+      label: "ดีมาก",
+      fullName: "เดโม่ หญิง ดีมาก",
+      email: "demo.female.vgood@example.com",
+      plan: {
+        heightM: 1.62, weightKgForBmi: 69.0, bmiNote: "BMI~26.3 (ท้วม)",
+        sitAndReach: 28, handGripKg: 34, bodyWeightForGrip: 50, // 0.68 (ดีมากช่วง 19–24 = ≥0.64)
+        chairStand: 50, stepUp: 180
+      }
+    },
+  ];
+
+  females.forEach(f => {
+    const u = ensureStudent(klass, {
+      fullName: f.fullName,
+      email: f.email,
+      gender: "female",
+      birthdate: "2006-10-10",
+    });
+    addTest(u, { testType: "bmi", recordedAt: "2025-02-02T09:00:00.000Z", weightKg: f.plan.weightKgForBmi, heightM: f.plan.heightM, rawValue: f.plan.weightKgForBmi, note: f.plan.bmiNote });
+    addTest(u, { testType: "sit_and_reach", recordedAt: "2025-02-02T09:10:00.000Z", rawValue: f.plan.sitAndReach, note: f.label });
+    addTest(u, { testType: "hand_grip", recordedAt: "2025-02-02T09:15:00.000Z", rawValue: f.plan.handGripKg, weightKg: f.plan.bodyWeightForGrip, note: f.label });
+    addTest(u, { testType: "chair_stand", recordedAt: "2025-02-02T09:20:00.000Z", rawValue: f.plan.chairStand, note: f.label });
+    addTest(u, { testType: "step_up", recordedAt: "2025-02-02T09:25:00.000Z", rawValue: f.plan.stepUp, note: f.label });
+  });
+
+  // เติมชีทรายชื่อ (Roster) ของคลาสด้วยข้อมูลย่อเพื่อใช้นำเสนอในแดชบอร์ด
+  const rosterRows = [
+    ["DF-000", "เดโม่ ครบถ้วน", "demo.full@example.com", "male", "2006-12-15", "ตัวอย่างครบถ้วน"],
+    ["DM-001", "เดโม่ ชาย ต่ำมาก", "demo.male.min@example.com", "male", "2006-08-15", "ต่ำมาก"],
+    ["DM-002", "เดโม่ ชาย ต่ำ", "demo.male.low@example.com", "male", "2006-08-15", "ต่ำ"],
+    ["DM-003", "เดโม่ ชาย ปานกลาง", "demo.male.mid@example.com", "male", "2006-08-15", "ปานกลาง"],
+    ["DM-004", "เดโม่ ชาย ดี", "demo.male.good@example.com", "male", "2006-08-15", "ดี"],
+    ["DM-005", "เดโม่ ชาย ดีมาก", "demo.male.vgood@example.com", "male", "2006-08-15", "ดีมาก"],
+    ["DF-001", "เดโม่ หญิง ต่ำมาก", "demo.female.min@example.com", "female", "2006-10-10", "ต่ำมาก"],
+    ["DF-002", "เดโม่ หญิง ต่ำ", "demo.female.low@example.com", "female", "2006-10-10", "ต่ำ"],
+    ["DF-003", "เดโม่ หญิง ปานกลาง", "demo.female.mid@example.com", "female", "2006-10-10", "ปานกลาง"],
+    ["DF-004", "เดโม่ หญิง ดี", "demo.female.good@example.com", "female", "2006-10-10", "ดี"],
+    ["DF-005", "เดโม่ หญิง ดีมาก", "demo.female.vgood@example.com", "female", "2006-10-10", "ดีมาก"],
+  ];
+  createClassRosterSheet(listClasses().find(c => c.class_name === "DEMO – เกณฑ์ครบทุกกรณี"), rosterRows);
+}
+
 
 // ===============================================================
 // --- ✅ ฟังก์ชันหลักสำหรับ Setup ระบบทั้งหมด (รันตัวนี้ตัวเดียว) ---
@@ -2358,7 +3593,311 @@ function runInitialSetup() {
   // 4. สร้างข้อมูลตัวอย่าง (ชั้นเรียน, นักเรียน, ผลทดสอบ)
   Logger.log("Step 4: Populating with sample data...");
   populateWithSampleData();
+    // 5. เติมเดโม่ครอบคลุมทุกเกณฑ์ (ตัวอย่างทดสอบ UI/ตรรกะ)
+  Logger.log("Step 5: Populating demo full-coverage dataset...");
+  populateDemoFullCoverage();
   
   Logger.log("--- Initial Application Setup Completed Successfully! ---");
   SpreadsheetApp.getUi().alert("การติดตั้งระบบเสร็จสมบูรณ์!");
 }
+
+// ===== Teacher-friendly workbook setup =====
+function setupTeacherWorkbook() {
+  initializeSheetHeaders();           // ของเดิม
+  ensureLookups();                    // สร้างดรอปดาวน์/รายการอ้างอิง
+  applySheetProtectionAndFormats();   // สี หัวตาราง ล็อกคอลัมน์ id
+  buildReadme();                      // หน้าอธิบายสั้นๆ
+  buildViews();                       // สร้างรายงานสรุปให้อาจารย์
+  reorderTabs();                      // จัดลำดับแท็บให้สวย
+  Logger.log("Workbook ready for instructors.");
+}
+
+// ---- Lookups (เพื่อง่ายต่อ dropdown) ----
+function ensureLookups() {
+  const sh = getSheet("Lookups");
+  sh.clear().setTabColor("#8b5cf6");
+  const data = {
+    A: ["test_type","bmi","sit_and_reach","hand_grip","chair_stand","step_up"],
+    C: ["gender","male","female"],
+    E: ["phase","before","after"]
+  };
+  sh.getRange(1,1,data.A.length,1).setValues(data.A.map(v=>[v]));
+  sh.getRange(1,3,data.C.length,1).setValues(data.C.map(v=>[v]));
+  sh.getRange(1,5,data.E.length,1).setValues(data.E.map(v=>[v]));
+  sh.getRange("A1").setFontWeight("bold");
+  sh.getRange("C1").setFontWeight("bold");
+  sh.getRange("E1").setFontWeight("bold");
+  // ชื่อช่วงสำหรับ validation
+  sh.getRange(2,1,data.A.length-1,1).setName("LK_test_type");
+  sh.getRange(2,3,data.C.length-1,1).setName("LK_gender");
+  sh.getRange(2,5,data.E.length-1,1).setName("LK_phase");
+
+  // ผูก dropdown ให้ชีทข้อมูล
+  addDropdown(SHEET_NAMES.USERS, "gender", "=LK_gender");
+  addDropdown(SHEET_NAMES.BODY_MEASUREMENTS, "phase", "=LK_phase");
+  addDropdown(SHEET_NAMES.TEST_RESULTS, "test_type", "=LK_test_type");
+  addDropdown(SHEET_NAMES.USERS, "gender", "=LK_gender");
+}
+function addDropdown(sheetName, headerKey, formulaRange) {
+  const sheet = getSheet(sheetName);
+  const headers = HEADERS_BY_SHEET[sheetName];
+  const col = headers.indexOf(headerKey)+1;
+  if (col<1) return;
+  ensureSheetHasHeaders(sheet, headers);
+  const last = Math.max(sheet.getMaxRows()-1, 1000); // เผื่อแถวอนาคต
+  const rule = SpreadsheetApp.newDataValidation()
+    .requireFormulaSatisfied(`=COUNTIF(${formulaRange},INDIRECT("RC",FALSE))>0`)
+    .setAllowInvalid(false).build();
+  sheet.getRange(2, col, last, 1).setDataValidation(rule);
+}
+
+// ---- ป้องกันหัวตาราง + ฟอร์แมตสี ----
+function applySheetProtectionAndFormats() {
+  const cfg = [
+    {name:"README", color:"#6b7280"},
+    {name:SHEET_NAMES.CLASSES, color:"#10b981"},
+    {name:SHEET_NAMES.USERS, color:"#10b981"},
+    {name:SHEET_NAMES.TEST_RESULTS, color:"#10b981"},
+    {name:SHEET_NAMES.BODY_MEASUREMENTS, color:"#10b981"},
+    {name:SHEET_NAMES.STANDARDS, color:"#2563eb"},
+    {name:"Lookups", color:"#8b5cf6"},
+    {name:"Views_ClassSummary", color:"#f59e0b"},
+    {name:"Views_StudentLatest", color:"#f59e0b"},
+  ];
+  cfg.forEach(c=>{
+    const sh = getSheet(c.name);
+    sh.setTabColor(c.color);
+    // หัวตาราง
+    const headers = (c.name in HEADERS_BY_SHEET) ? HEADERS_BY_SHEET[c.name] : null;
+    if (headers) {
+      sh.setFrozenRows(1);
+      const hr = sh.getRange(1,1,1,headers.length);
+      hr.setBackground("#0f172a").setFontColor("#ffffff").setFontWeight("bold")
+        .setHorizontalAlignment("center");
+      sh.autoResizeColumns(1, headers.length);
+      // ล็อกหัวตาราง + คอลัมน์ id
+      protectRange(sh, hr);
+      const idCol = headers.indexOf("id")+1;
+      if (idCol>0) protectRange(sh, sh.getRange(2,idCol,sh.getMaxRows()-1,1));
+    }
+  });
+}
+function protectRange(sheet, range) {
+  const p = sheet.protect().setDescription("protected");
+  p.setUnprotectedRanges([range]);
+  p.removeEditors(p.getEditors());
+  p.setWarningOnly(true); // เตือน ไม่ล็อกแข็ง เพื่อความยืดหยุ่น
+  p.setRange(sheet.getDataRange());
+}
+
+// ---- README แบบสรุป 1 หน้า ----
+function buildReadme() {
+  const sh = getSheet("README");
+  sh.clear();
+  sh.getRange("A1").setValue("WTH Fitness App – คู่มืออาจารย์ (สรุป)")
+    .setFontWeight("bold").setFontSize(14);
+  const lines = [
+    "1) สร้างชั้นเรียนในหน้าเว็บ แล้วนำเข้า/สร้างรายชื่อ (Roster) ได้จากเมนู",
+    "2) บันทึกผลการทดสอบ (หรือใช้สคริปต์ช่วยนำเข้าตัวอย่าง)",
+    "3) ดูสรุปผลล่าสุดรายชั้นเรียนที่แท็บ Views_ClassSummary",
+    "4) ดูผลล่าสุดรายคนและวันที่วัดที่แท็บ Views_StudentLatest",
+    "",
+    "คำแนะนำ: ห้ามแก้ชื่อหัวคอลัมน์, แก้ไขค่าผ่านระบบเว็บจะปลอดภัยกว่า"
+  ];
+  sh.getRange(3,1,lines.length,1).setValues(lines.map(v=>[v]));
+  sh.setTabColor("#6b7280");
+}
+
+// ---- มุมมองสรุปสำหรับอาจารย์ ----
+function buildViews() {
+  // Class Summary (ค่าเฉลี่ย “ผลล่าสุด” ต่อคลาส)
+  const vs = getSheet("Views_ClassSummary"); vs.clear().setTabColor("#f59e0b");
+  const headers = ["class_id","class_name","student_count","avg_bmi","avg_sit","avg_grip_ratio","avg_chair","avg_step"];
+  vs.appendRow(headers).setFrozenRows(1);
+  // สูตรใช้ QUERY + LOOKUP ล่าสุดต่อคน (ทำง่ายๆ ฝั่งชีท)
+  // สร้างตาราง latest per (user_id,test_type)
+  const helper = getSheet("_LatestHelper");
+  helper.clear();
+  helper.appendRow(["user_id","test_type","recorded_at","value","derived_value"]);
+  helper.getRange("G1").setValue("NOTE: sheet อัตโนมัติ ใช้คำนวณผลล่าสุด");
+
+  // ดึงผลล่าสุดต่อคู่กุญแจ
+  helper.getRange(2,1).setFormula(`
+=ARRAYFORMULA(QUERY(
+  SORT({TestResults!A2:H, Users!A2:J},4,0),
+  "select Col2,Col3,max(Col4),Col5,Col6 
+   where Col2 is not null 
+   group by Col2,Col3 label max(Col4) ''",0))`.trim());
+
+  // สรุปค่าเฉลี่ยต่อคลาส (join ผ่าน Users.class_id)
+  vs.getRange(2,1).setFormula(`
+=ARRAYFORMULA(QUERY(
+  {Users!H2:H, Classes!A2:C, 
+   IFNA(VLOOKUP({Users!A2:A,"bmi"}, _LatestHelper!A2:E, 5, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"sit_and_reach"}, _LatestHelper!A2:E, 4, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"hand_grip"}, _LatestHelper!A2:E, 5, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"chair_stand"}, _LatestHelper!A2:E, 4, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"step_up"}, _LatestHelper!A2:E, 4, FALSE))},
+  "select Col1, Col2, count(Col1), avg(Col5), avg(Col6), avg(Col7), avg(Col8), avg(Col9)
+   where Col1 is not null
+   group by Col1, Col2", 0))`.trim());
+
+  // Student Latest (ผลล่าสุดรายคน)
+  const vl = getSheet("Views_StudentLatest"); vl.clear().setTabColor("#f59e0b");
+  vl.appendRow(["student_id","full_name","class_name","latest_date","bmi","sit","grip_ratio","chair","step"]);
+  vl.setFrozenRows(1);
+  vl.getRange(2,1).setFormula(`
+=ARRAYFORMULA(QUERY(
+  {Users!A2:J,
+   Classes!A2:C,
+   IFNA(VLOOKUP({Users!A2:A,"bmi"}, _LatestHelper!A2:E, 3, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"bmi"}, _LatestHelper!A2:E, 5, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"sit_and_reach"}, _LatestHelper!A2:E, 4, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"hand_grip"}, _LatestHelper!A2:E, 5, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"chair_stand"}, _LatestHelper!A2:E, 4, FALSE)),
+   IFNA(VLOOKUP({Users!A2:A,"step_up"}, _LatestHelper!A2:E, 4, FALSE))},
+  "select Col1, Col3, Col12, Col11, Col13, Col14, Col15, Col16
+   where Col2='student' and Col1 is not null", 0))`.trim());
+}
+
+// ---- จัดลำดับแท็บให้อ่านง่าย ----
+function reorderTabs() {
+  const ss = getSpreadsheet();
+  const order = ["README","Classes","Users","TestResults","BodyMeasurements","Standards","Lookups","Views_ClassSummary","Views_StudentLatest"];
+  order.forEach((name, idx) => {
+    const sh = ss.getSheetByName(name);
+    if (sh) ss.setActiveSheet(sh); // ย้ายทีละแผ่น
+  });
+  ss.setActiveSheet(ss.getSheetByName("README"));
+}
+
+/**
+ * อัปเกรดชีต TestResults / BodyMeasurements:
+ * - เพิ่มคอลัมน์ user_full_name ถ้ายังไม่มี
+ * - เติมชื่อย้อนหลังโดย join จาก Users ด้วย user_id
+ */
+function upgradeSheetsAddUserFullName() {
+  const users = listUsers();
+  const nameById = new Map(users.map(u => [u.id, u.full_name || ""]));
+
+  // ---- TestResults ----
+  (function upgradeTestResults(){
+    const sheet = getSheet(SHEET_NAMES.TEST_RESULTS);
+    if (!sheet) return;
+
+    // อ่าน header ปัจจุบัน
+    const headers = HEADERS.TestResults.slice();
+    const currentHeader = sheet.getRange(1,1,1,Math.max(1,sheet.getLastColumn())).getValues()[0];
+    const wantIndex = headers.indexOf("user_full_name");
+    const haveIndex = currentHeader.indexOf("user_full_name");
+
+    // ถ้าไม่มีคอลัมน์ user_full_name ให้แทรกหลัง user_id
+    if (haveIndex === -1) {
+      const afterUserIdAt = currentHeader.indexOf("user_id");
+      const insertCol = (afterUserIdAt >= 0 ? (afterUserIdAt + 2) : (currentHeader.length + 1));
+      sheet.insertColumnBefore(insertCol);
+      sheet.getRange(1, insertCol, 1, 1).setValues([["user_full_name"]]);
+    }
+
+    // เติมชื่อย้อนหลัง
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      // รีเฟรช header หลังแทรก
+      const hdr = sheet.getRange(1,1,1,sheet.getLastColumn()).getValues()[0];
+      const idxUserId = hdr.indexOf("user_id");
+      const idxUserName = hdr.indexOf("user_full_name");
+      if (idxUserId >= 0 && idxUserName >= 0) {
+        const rng = sheet.getRange(2,1,lastRow-1,sheet.getLastColumn());
+        const vals = rng.getValues();
+        for (let i=0;i<vals.length;i++){
+          const uid = vals[i][idxUserId];
+          if (!vals[i][idxUserName]) {
+            vals[i][idxUserName] = nameById.get(uid) || "";
+          }
+        }
+        rng.setValues(vals);
+      }
+    }
+  })();
+
+  // ---- BodyMeasurements ----
+  (function upgradeBodyMeasurements(){
+    const sheet = getSheet(SHEET_NAMES.BODY_MEASUREMENTS);
+    if (!sheet) return;
+
+    const currentHeader = sheet.getRange(1,1,1,Math.max(1,sheet.getLastColumn())).getValues()[0];
+    const haveIndex = currentHeader.indexOf("user_full_name");
+
+    if (haveIndex === -1) {
+      const afterUserIdAt = currentHeader.indexOf("user_id");
+      const insertCol = (afterUserIdAt >= 0 ? (afterUserIdAt + 2) : (currentHeader.length + 1));
+      sheet.insertColumnBefore(insertCol);
+      sheet.getRange(1, insertCol, 1, 1).setValues([["user_full_name"]]);
+    }
+
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const hdr = sheet.getRange(1,1,1,sheet.getLastColumn()).getValues()[0];
+      const idxUserId = hdr.indexOf("user_id");
+      const idxUserName = hdr.indexOf("user_full_name");
+      if (idxUserId >= 0 && idxUserName >= 0) {
+        const rng = sheet.getRange(2,1,lastRow-1,sheet.getLastColumn());
+        const vals = rng.getValues();
+        for (let i=0;i<vals.length;i++){
+          const uid = vals[i][idxUserId];
+          if (!vals[i][idxUserName]) {
+            vals[i][idxUserName] = nameById.get(uid) || "";
+          }
+        }
+        rng.setValues(vals);
+      }
+    }
+  })();
+
+  Logger.log("Upgrade completed: added/filled user_full_name where needed.");
+}
+
+
+
+/**
+ * เมนูบน Google Sheets → WTH Admin
+ * - First-time Setup: รันครบ 3 ขั้นตอนแรก
+ * - Upgrade user_full_name: อัปเกรดคอลัมน์และเติมชื่อย้อนหลัง
+ * - Seed Demo (Basic / Full Coverage): เติมข้อมูลเดโม่
+ */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu("WTH Admin")
+      .addItem("① First-time Setup (headers + admin + standards)", "runFirstTimeSetupAll")
+      .addItem("② Upgrade user_full_name columns", "upgradeSheetsAddUserFullName")
+      .addSeparator()
+      .addItem("③ Seed Demo – Basic (หลายคลาส)", "populateWithSampleData")
+      .addItem("③ Seed Demo – Full Coverage", "populateDemoFullCoverage")
+      .addToUi();
+  } catch (e) {
+    // ถ้าเปิดจาก Apps Script (ไม่ใช่จาก Spreadsheet) จะไม่มี Ui — ข้ามได้
+  }
+}
+
+/**
+ * กดครั้งเดียวทำ 3 ขั้น:
+ * 1) setupApplication() -> สร้าง headers + admin
+ * 2) initializeStandards() -> เติมเกณฑ์มาตรฐาน
+ * 3) upgradeSheetsAddUserFullName() -> เพิ่ม/เติมชื่อในผลทดสอบและสัดส่วนร่างกาย
+ */
+function runFirstTimeSetupAll() {
+  const logs = [];
+  const step = (name, fn) => {
+    try { fn(); logs.push(`✔ ${name} สำเร็จ`); }
+    catch (err) { logs.push(`✖ ${name} ล้มเหลว: ${err.message}`); }
+  };
+
+  step("Setup application (headers + admin)", setupApplication);
+  step("Initialize standards", initializeStandards);
+  step("Upgrade user_full_name columns", upgradeSheetsAddUserFullName);
+
+  Logger.log(logs.join("\n"));
+  try { SpreadsheetApp.getActive().toast("First-time setup เสร็จแล้ว\nดูรายละเอียดใน View → Logs"); } catch (_) {}
+}
+

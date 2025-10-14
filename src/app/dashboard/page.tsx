@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { AppShell } from "@/components/layout/app-shell";
 import { InstructorDashboard } from "@/components/instructor/instructor-dashboard";
 import { useSession } from "@/providers/session-provider";
+import { useGlobalLoading } from "@/providers/loading-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,9 +15,10 @@ import { ResultTable } from "@/components/dashboard/result-table";
 import { EvaluationBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { formatNumber, formatTestName } from "@/lib/utils";
+import { cn, formatNumber, formatTestName } from "@/lib/utils";
 import type { SessionPayload, StudentDashboardPayload, TestResult, TestType } from "@/lib/types";
-import { differenceInDays, format } from "date-fns";
+import { differenceInDays, differenceInYears, format } from "date-fns";
+import { enhanceTestResultWithManualStandard } from "@/lib/manual-standards";
 import { th } from "date-fns/locale";
 
 export default function DashboardPage() {
@@ -86,6 +88,74 @@ const STUDENT_TEST_ROUTES: Record<TestType, string> = {
   step_up: "/tests/endurance",
 };
 
+interface TestCardConfig {
+  test: TestType;
+  title: string;
+  subtitle: string;
+  icon: string;
+  iconGradient: string;
+  hoverBorder: string;
+  unit?: string;
+  decimals?: number;
+  rawUnit?: string;
+  rawDecimals?: number;
+}
+
+const TEST_CARD_CONFIG: TestCardConfig[] = [
+  {
+    test: "bmi",
+    title: "วัด BMI",
+    subtitle: "ดัชนีมวลกาย",
+    icon: "⚖️",
+    iconGradient: "from-accent/20 to-accent-light/20",
+    hoverBorder: "hover:border-accent/20",
+    unit: "kg/m²",
+    decimals: 2,
+  },
+  {
+    test: "sit_and_reach",
+    title: "ความยืดหยุ่น",
+    subtitle: "Sit and Reach",
+    icon: "🤸‍♂️",
+    iconGradient: "from-success/20 to-emerald-400/20",
+    hoverBorder: "hover:border-success/20",
+    unit: "ซม.",
+    decimals: 1,
+  },
+  {
+    test: "hand_grip",
+    title: "กำลังกล้ามเนื้อ",
+    subtitle: "Hand Grip",
+    icon: "💪",
+    iconGradient: "from-error/20 to-red-500/20",
+    hoverBorder: "hover:border-error/20",
+    unit: "ต่อกก.",
+    decimals: 2,
+    rawUnit: "กก.",
+    rawDecimals: 1,
+  },
+  {
+    test: "chair_stand",
+    title: "ความทนทานกล้ามเนื้อ",
+    subtitle: "Chair Stand",
+    icon: "🪑",
+    iconGradient: "from-purple-500/20 to-purple-600/20",
+    hoverBorder: "hover:border-purple-500/20",
+    unit: "ครั้ง",
+    decimals: 0,
+  },
+  {
+    test: "step_up",
+    title: "ความอดทนระบบไหลเวียน",
+    subtitle: "Step Up",
+    icon: "🏃‍♀️",
+    iconGradient: "from-warning/20 to-orange-500/20",
+    hoverBorder: "hover:border-warning/20",
+    unit: "ครั้ง",
+    decimals: 0,
+  },
+];
+
 function toValidDate(value?: string | null) {
   if (!value) return null;
   const date = new Date(value);
@@ -115,6 +185,7 @@ function StudentDashboard({
   useMockData: boolean;
 }) {
   const router = useRouter();
+  const { showLoading, hideLoading } = useGlobalLoading();
 
   const token = session?.token ?? (useMockData ? "mock-token" : undefined);
 
@@ -124,11 +195,47 @@ function StudentDashboard({
     { revalidateOnFocus: true }
   );
 
+  const computedAge = useMemo(() => {
+    const birthdate = session?.user?.birthdate;
+    if (!birthdate) return undefined;
+    const parsed = new Date(birthdate);
+    if (Number.isNaN(parsed.getTime())) return undefined;
+    return differenceInYears(new Date(), parsed);
+  }, [session?.user?.birthdate]);
+
+  const processedData = useMemo(() => {
+    if (!data) return null;
+    if (!session?.user?.gender || typeof computedAge !== "number") {
+      return data;
+    }
+
+    const enhance = (result: TestResult) =>
+      enhanceTestResultWithManualStandard(result, {
+        gender: session.user.gender,
+        age: computedAge,
+      });
+
+    const enhancedResults = data.results.map(enhance);
+    const enhancedHistoryByTest = Object.fromEntries(
+      (Object.entries(data.historyByTest) as Array<[TestType, TestResult[]]>).map(
+        ([test, history]) => [test, history.map(enhance)],
+      ),
+    ) as StudentDashboardPayload["historyByTest"];
+
+    return {
+      ...data,
+      results: enhancedResults,
+      historyByTest: enhancedHistoryByTest,
+    };
+  }, [data, session?.user?.gender, computedAge]);
+
+  const dashboardData = processedData ?? data;
+
   const latestByTest = useMemo(() => {
     const result: Partial<Record<TestType, TestResult>> = {};
-    if (!data?.historyByTest) return result;
-    (Object.keys(data.historyByTest) as TestType[]).forEach((test) => {
-      const history = data.historyByTest[test];
+    if (!dashboardData?.historyByTest) return result;
+    (Object.keys(dashboardData.historyByTest) as TestType[]).forEach((test) => {
+      const history = dashboardData.historyByTest[test];
       if (history?.length) {
         const sorted = [...history].sort(
           (a, b) => getValidTime(b.recordedAt) - getValidTime(a.recordedAt)
@@ -137,16 +244,16 @@ function StudentDashboard({
       }
     });
     return result;
-  }, [data?.historyByTest]);
+  }, [dashboardData?.historyByTest]);
 
   const recentResults = useMemo(() => {
-    if (!data?.results?.length) return [] as TestResult[];
-    return [...data.results]
+    if (!dashboardData?.results?.length) return [] as TestResult[];
+    return [...dashboardData.results]
       .sort((a, b) => getValidTime(b.recordedAt) - getValidTime(a.recordedAt))
       .slice(0, 6);
-  }, [data?.results]);
+  }, [dashboardData?.results]);
 
-  const hasTestData = (data?.results?.length ?? 0) > 0;
+  const hasTestData = (dashboardData?.results?.length ?? 0) > 0;
 
   const testsNeedingUpdate = useMemo(() => {
     return STUDENT_TEST_ORDER.filter((test) => {
@@ -159,10 +266,10 @@ function StudentDashboard({
   }, [latestByTest]);
 
   const progressInsights = useMemo(() => {
-    if (!data?.historyByTest) return [] as Array<{ test: TestType; change: number; latest: TestResult; previous: TestResult }>;
+    if (!dashboardData?.historyByTest) return [] as Array<{ test: TestType; change: number; latest: TestResult; previous: TestResult }>;
     const insights: Array<{ test: TestType; change: number; latest: TestResult; previous: TestResult }> = [];
-    (Object.keys(data.historyByTest) as TestType[]).forEach((test) => {
-      const history = data.historyByTest?.[test];
+    (Object.keys(dashboardData.historyByTest) as TestType[]).forEach((test) => {
+      const history = dashboardData.historyByTest?.[test];
       if (!history || history.length < 2) return;
       const sorted = [...history].sort(
         (a, b) => getValidTime(b.recordedAt) - getValidTime(a.recordedAt)
@@ -176,7 +283,7 @@ function StudentDashboard({
       insights.push({ test, change, latest, previous });
     });
     return insights.sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 3);
-  }, [data?.historyByTest]);
+  }, [dashboardData?.historyByTest]);
 
   const focusAreas = useMemo(() => {
     const items: Array<{ test: TestType; latest?: TestResult; type: "missing" | "improve" }> = [];
@@ -186,13 +293,10 @@ function StudentDashboard({
         items.push({ test, type: "missing" });
         return;
       }
-      const evaluation = String(latest.evaluation || "").toLowerCase();
-      if (
-        evaluation.includes("ควร") ||
-        evaluation.includes("ปรับ") ||
-        evaluation.includes("ต่ำ") ||
-        evaluation.includes("ปรับปรุง")
-      ) {
+      const evaluation = String(latest.evaluation || "");
+      const normalized = evaluation.toLowerCase();
+      const keywords = ["ต่ำ", "ต่ำมาก", "ต้องปรับปรุง", "poor", "below"];
+      if (keywords.some((keyword) => normalized.includes(keyword))) {
         items.push({ test, latest, type: "improve" });
       }
     });
@@ -300,6 +404,7 @@ function StudentDashboard({
 
     try {
       setChangingPassword(true);
+      showLoading("กำลังเปลี่ยนรหัสผ่าน...");
       const response = await api.changePassword(session.token, {
         currentPassword,
         newPassword,
@@ -318,6 +423,7 @@ function StudentDashboard({
         message: err instanceof Error ? err.message : "ไม่สามารถเปลี่ยนรหัสผ่านได้",
       });
     } finally {
+      hideLoading();
       setChangingPassword(false);
     }
   };
@@ -350,134 +456,143 @@ function StudentDashboard({
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <Card
-          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-accent/20"
-          onClick={() => handleNavigateToTest("bmi")}
-        >
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-r from-accent/20 to-accent-light/20 rounded-xl flex items-center justify-center group-hover:from-accent/30 group-hover:to-accent-light/30 transition-all duration-200 shadow-sm">
-              <span className="text-xl">⚖️</span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-primary">วัด BMI</h3>
-              <p className="text-sm text-muted">ดัชนีมวลกาย</p>
-            </div>
-          </div>
-          <Button variant="secondary" className="w-full" size="sm">
-            เริ่มทดสอบ
-          </Button>
-        </Card>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {TEST_CARD_CONFIG.map((card) => {
+          const latest = latestByTest[card.test];
+          const numericDisplay =
+            latest !== undefined ? Number(latest.derivedValue ?? latest.value) : undefined;
+          const hasNumericDisplay =
+            typeof numericDisplay === "number" && Number.isFinite(numericDisplay);
+          const formattedValue = hasNumericDisplay
+            ? formatNumber(
+                numericDisplay,
+                card.decimals ?? (Number.isInteger(numericDisplay) ? 0 : 2),
+              )
+            : null;
+          const rawValue = latest !== undefined ? Number(latest.value) : undefined;
+          const showRawValue =
+            Boolean(
+              card.rawUnit &&
+                typeof latest?.derivedValue === "number" &&
+                typeof rawValue === "number" &&
+                Number.isFinite(rawValue) &&
+                latest.derivedValue !== rawValue,
+            );
+          const formattedRawValue =
+            showRawValue && typeof rawValue === "number"
+              ? formatNumber(
+                  rawValue,
+                  card.rawDecimals ?? (Number.isInteger(rawValue) ? 0 : 2),
+                )
+              : null;
+          const recordedLabel = latest
+            ? safeFormatDate(latest.recordedAt, "d MMM yyyy HH:mm", "-")
+            : undefined;
+
+          return (
+            <Card
+              key={card.test}
+              className={cn(
+                "group cursor-pointer border-2 p-4 transition-all duration-200 hover:shadow-medium sm:p-6",
+                card.hoverBorder,
+              )}
+              onClick={() => handleNavigateToTest(card.test)}
+            >
+              <div className="mb-4 flex items-center space-x-3">
+                <div
+                  className={cn(
+                    "flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-r shadow-sm transition-all duration-200 group-hover:opacity-90",
+                    card.iconGradient,
+                  )}
+                >
+                  <span className="text-xl">{card.icon}</span>
+                </div>
+                <div>
+                  <h3 className="font-semibold text-primary">{card.title}</h3>
+                  <p className="text-sm text-muted">{card.subtitle}</p>
+                </div>
+              </div>
+
+              {latest ? (
+                <div className="rounded-2xl border border-border/50 bg-surface px-4 py-3 text-left">
+                  <p className="text-xs text-muted">ผลล่าสุด</p>
+                  {formattedValue ? (
+                    <p className="mt-1 text-2xl font-semibold text-primary">
+                      {formattedValue}
+                      {card.unit ? (
+                        <span className="ml-1 text-sm font-medium text-muted">{card.unit}</span>
+                      ) : null}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-lg font-semibold text-primary">-</p>
+                  )}
+                  {showRawValue && formattedRawValue ? (
+                    <p className="mt-2 text-[11px] text-muted">
+                      ค่าที่วัดได้ {formattedRawValue} {card.rawUnit}
+                    </p>
+                  ) : null}
+                  <p className="mt-3 text-xs text-muted">
+                    ประเมิน: {latest.evaluation || "-"} · บันทึกล่าสุด {recordedLabel}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-muted">
+                  ยังไม่เคยบันทึกผล กดปุ่มด้านล่างเพื่อเริ่มเก็บข้อมูลครั้งแรก
+                </p>
+              )}
+
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-4 w-full"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handleNavigateToTest(card.test);
+                }}
+              >
+                {latest ? "บันทึกใหม่" : "เริ่มทดสอบ"}
+              </Button>
+            </Card>
+          );
+        })}
 
         <Card
-          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-success/20"
-          onClick={() => handleNavigateToTest("sit_and_reach")}
-        >
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-r from-success/20 to-emerald-400/20 rounded-xl flex items-center justify-center group-hover:from-success/30 group-hover:to-emerald-400/30 transition-all duration-200 shadow-sm">
-              <span className="text-xl">🤸</span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-primary">ความยืดหยุ่น</h3>
-              <p className="text-sm text-muted">Sit and Reach</p>
-            </div>
-          </div>
-          <Button variant="secondary" className="w-full" size="sm">
-            เริ่มทดสอบ
-          </Button>
-        </Card>
-
-        <Card
-          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-purple-500/20"
+          className="group cursor-pointer border-2 p-4 transition-all duration-200 hover:border-purple-500/20 hover:shadow-medium sm:p-6"
           onClick={() => router.push("/tests/body-measurements")}
         >
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-r from-purple-500/20 to-purple-600/20 rounded-xl flex items-center justify-center group-hover:from-purple-500/30 group-hover:to-purple-600/30 transition-all duration-200 shadow-sm">
+          <div className="mb-4 flex items-center space-x-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-r from-purple-500/20 to-purple-600/20 shadow-sm transition-all duration-200 group-hover:opacity-90">
               <span className="text-xl">📏</span>
             </div>
             <div>
               <h3 className="font-semibold text-primary">วัดสัดส่วนร่างกาย</h3>
-              <p className="text-sm text-muted">บันทึก 19 จุดวัดก่อน-หลัง</p>
+              <p className="text-sm text-muted">บันทึก 19 จุดก่อน-หลัง</p>
             </div>
           </div>
-          <Button variant="secondary" className="w-full" size="sm">
+          <div className="rounded-2xl border border-dashed border-purple-400/50 bg-purple-50/40 px-4 py-3 text-xs text-purple-700">
+            <p className="font-semibold">แบบฟอร์มละเอียด</p>
+            <p className="mt-1">
+              เปิดหน้าใหม่เพื่อกรอกข้อมูลก่อนและหลังเรียนได้ครบถ้วน พร้อมดูการเปรียบเทียบภายหลัง
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-4 w-full"
+            onClick={(event) => {
+              event.stopPropagation();
+              router.push("/tests/body-measurements");
+            }}
+          >
             เปิดแบบฟอร์ม
-          </Button>
-        </Card>
-
-        <Card
-          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-error/20"
-          onClick={() => handleNavigateToTest("hand_grip")}
-        >
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-r from-error/20 to-red-500/20 rounded-xl flex items-center justify-center group-hover:from-error/30 group-hover:to-red-500/30 transition-all duration-200 shadow-sm">
-              <span className="text-xl">💪</span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-primary">กำลังกล้ามเนื้อ</h3>
-              <p className="text-sm text-muted">Hand Grip</p>
-            </div>
-          </div>
-          <Button variant="secondary" className="w-full" size="sm">
-            เริ่มทดสอบ
-          </Button>
-        </Card>
-
-        <Card
-          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-purple-500/20"
-          onClick={() => handleNavigateToTest("chair_stand")}
-        >
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-r from-purple-500/20 to-purple-600/20 rounded-xl flex items-center justify-center group-hover:from-purple-500/30 group-hover:to-purple-600/30 transition-all duration-200 shadow-sm">
-              <span className="text-xl">🪑</span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-primary">ความทนทานกล้ามเนื้อ</h3>
-              <p className="text-sm text-muted">Chair Stand</p>
-            </div>
-          </div>
-          <Button variant="secondary" className="w-full" size="sm">
-            เริ่มทดสอบ
-          </Button>
-        </Card>
-
-        <Card
-          className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-warning/20"
-          onClick={() => handleNavigateToTest("step_up")}
-        >
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-r from-warning/20 to-orange-500/20 rounded-xl flex items-center justify-center group-hover:from-warning/30 group-hover:to-orange-500/30 transition-all duration-200 shadow-sm">
-              <span className="text-xl">🏃</span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-primary">ความอดทนระบบไหลเวียน</h3>
-              <p className="text-sm text-muted">Step Up</p>
-            </div>
-          </div>
-          <Button variant="secondary" className="w-full" size="sm">
-            เริ่มทดสอบ
-          </Button>
-        </Card>
-
-        <Card className="p-4 sm:p-6 hover:shadow-medium transition-all duration-200 cursor-pointer group border-2 hover:border-info/20" onClick={handleNavigateToComparison}>
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-r from-info/20 to-cyan-500/20 rounded-xl flex items-center justify-center group-hover:from-info/30 group-hover:to-cyan-500/30 transition-all duration-200 shadow-sm">
-              <span className="text-xl">📊</span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-primary">เปรียบเทียบสัดส่วน</h3>
-              <p className="text-sm text-muted">ภาพรวมร่างกาย</p>
-            </div>
-          </div>
-          <Button variant="secondary" className="w-full" size="sm" disabled={!hasTestData}>
-            {hasTestData ? "ดูรายละเอียด" : "ยังไม่มีข้อมูล"}
           </Button>
         </Card>
       </div>
 
       <div className="space-y-4">
         <h2 className="text-xl font-semibold text-gray-900">ผลลัพธ์ล่าสุดตามรายการทดสอบ</h2>
-        {isLoading && !data ? (
+        {isLoading && !dashboardData ? (
           <Card className="p-8 text-center text-muted">กำลังโหลดข้อมูล...</Card>
         ) : !hasTestData ? (
           <div className="space-y-4">
@@ -532,7 +647,7 @@ function StudentDashboard({
 
       <div className="space-y-4">
         <h2 className="text-xl font-semibold text-gray-900">ประวัติการบันทึกล่าสุด</h2>
-        {isLoading && !data ? (
+        {isLoading && !dashboardData ? (
           <Card className="p-8 text-center text-muted">กำลังโหลดข้อมูล...</Card>
         ) : !hasTestData ? (
           <Card className="p-8 text-center text-muted">ยังไม่มีข้อมูลในประวัติ เริ่มจากการบันทึกผลครั้งแรกก่อนนะครับ</Card>
@@ -545,7 +660,7 @@ function StudentDashboard({
 
       <div className="space-y-4">
         <h2 className="text-xl font-semibold text-gray-900">ไฮไลต์ความก้าวหน้า</h2>
-        {isLoading && !data ? (
+        {isLoading && !dashboardData ? (
           <Card className="p-8 text-center text-muted">กำลังโหลดข้อมูล...</Card>
         ) : !hasTestData ? (
           <Card className="p-8 text-center text-muted">ระบบจะสรุปความก้าวหน้าเมื่อมีการบันทึกผลอย่างน้อย 1 รายการ</Card>

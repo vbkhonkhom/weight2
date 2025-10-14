@@ -28,11 +28,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ComparisonCard } from "@/components/body-measurements/comparison-card";
 import { api } from "@/lib/api";
 import { useSession } from "@/providers/session-provider";
+import { cn } from "@/lib/utils";
 import {
   BODY_MEASUREMENT_CATEGORIES,
   BODY_MEASUREMENT_FIELDS,
   buildBodyMeasurementComparison,
   getInitialMeasurementValues,
+  getInitialMeasurementFormValues,
+  mergeTestResultsWithBodyMeasurements,
   summarizeBodyMeasurementComparison,
   type BodyMeasurementCategory,
   type BodyMeasurementComparisonRow,
@@ -41,10 +44,16 @@ import type {
   BodyMeasurementPhase,
   BodyMeasurementResponse,
   BodyMeasurementValueMap,
+  TestResult,
 } from "@/lib/types";
 import { Lightbulb, Ruler, ClipboardCheck, Shield, ChevronDown } from "lucide-react";
 
-type BodyMeasurementFormValues = BodyMeasurementValueMap & FieldValues;
+// Form values จะเป็น string เพราะ input field ใช้ string
+type BodyMeasurementFormValues = {
+  [K in keyof BodyMeasurementValueMap]: K extends "notes" 
+    ? string 
+    : string; // ทุกฟิลด์ที่ไม่ใช่ notes จะเป็น string (สำหรับ input)
+} & FieldValues;
 
 const numberField = (max = 400) =>
   z.preprocess(
@@ -149,6 +158,11 @@ export default function BodyMeasurementsPage() {
     ? (["body-measurements", token] as BodyMeasurementKey)
     : null;
 
+  type TestResultKey = readonly ["test-results", string];
+  const testResultKey: TestResultKey | null = token && !shouldBlockAccess
+    ? (["test-results", token] as TestResultKey)
+    : null;
+
   const { data, error, isLoading, mutate } = useSWR<
     BodyMeasurementResponse,
     Error,
@@ -156,7 +170,32 @@ export default function BodyMeasurementsPage() {
   >(
     key,
     ([, currentToken]: BodyMeasurementKey) => api.getBodyMeasurements(currentToken),
-    { revalidateOnFocus: false },
+    { 
+      revalidateOnFocus: false,
+      // เพิ่ม debug สำหรับการโหลดข้อมูล
+      onSuccess: (data) => {
+        if (process.env.NODE_ENV === "development") {
+          console.log("SWR loaded body measurements:", data);
+        }
+      }
+    },
+  );
+
+  const { data: testResults, error: testError } = useSWR<
+    TestResult[],
+    Error,
+    TestResultKey | null
+  >(
+    testResultKey,
+    ([, currentToken]: TestResultKey) => api.getTestResults(currentToken),
+    { 
+      revalidateOnFocus: false,
+      onSuccess: (data) => {
+        if (process.env.NODE_ENV === "development") {
+          console.log("SWR loaded test results:", data);
+        }
+      }
+    },
   );
 
   const handleSubmit = async (
@@ -166,7 +205,33 @@ export default function BodyMeasurementsPage() {
     if (!token) {
       throw new Error("กรุณาเข้าสู่ระบบก่อนบันทึกข้อมูล");
     }
-    const payload = await api.recordBodyMeasurements(token, phase, values);
+
+    // แปลงข้อมูลจาก string form values เป็น number สำหรับ API
+    const convertedValues: any = {};
+    
+    BODY_MEASUREMENT_FIELDS.forEach((field) => {
+      if (field.type === "single") {
+        const key = field.key;
+        const value = values[key as keyof BodyMeasurementFormValues];
+        convertedValues[key] = value && String(value).trim() !== "" ? Number(value) : null;
+      } else {
+        const leftKey = field.keys.left;
+        const rightKey = field.keys.right;
+        const leftValue = values[leftKey as keyof BodyMeasurementFormValues];
+        const rightValue = values[rightKey as keyof BodyMeasurementFormValues];
+        
+        convertedValues[leftKey] = leftValue && String(leftValue).trim() !== "" ? Number(leftValue) : null;
+        convertedValues[rightKey] = rightValue && String(rightValue).trim() !== "" ? Number(rightValue) : null;
+      }
+    });
+    
+    // เพิ่ม notes แยกต่างหาก
+    convertedValues.notes = values.notes || null;
+
+    console.log("Form values:", values);
+    console.log("Converted values for API:", convertedValues);
+
+    const payload = await api.recordBodyMeasurements(token, phase, convertedValues);
     mutate(payload, false);
     return payload;
   };
@@ -183,7 +248,7 @@ export default function BodyMeasurementsPage() {
     [comparisonRows],
   );
 
-  const beforeMeasurements = data?.before;
+  const beforeMeasurements = mergeTestResultsWithBodyMeasurements(data?.before, testResults);
   const isBeforeComplete = useMemo(() => {
     if (!beforeMeasurements) return false;
     return BODY_MEASUREMENT_FIELDS.every((field) => {
@@ -202,6 +267,70 @@ export default function BodyMeasurementsPage() {
     });
   }, [beforeMeasurements]);
 
+  const [activePhase, setActivePhase] = useState<BodyMeasurementPhase>("before");
+
+  const beforeHelperContent = (
+    <ul className="mt-3 space-y-2 rounded-xl bg-surface-strong/60 p-3 text-xs text-muted">
+      <li>• วัดในช่วงเวลาเดียวกันทุกครั้งเพื่อเทียบผลได้ง่าย</li>
+      <li>• ให้เพื่อนหรือผู้ปกครองช่วยจดค่าเพื่อลดความคลาดเคลื่อน</li>
+      <li>• หากบันทึกพลาดสามารถแก้ไขและกดบันทึกซ้ำได้ทันที</li>
+    </ul>
+  );
+
+  const afterHelperContent = (
+    <ul className="mt-3 space-y-2 rounded-xl bg-surface-strong/60 p-3 text-xs text-muted">
+      <li>• พักหัวใจให้เต้นสงบเสมอก่อนวัดหลังเรียน 3-5 นาที</li>
+      <li>• ใช้อุปกรณ์และตำแหน่งเดียวกับช่วงก่อนเรียนเพื่อความแม่นยำ</li>
+      <li>• เปรียบเทียบกับค่าก่อนเรียนทันทีเพื่อวางแผนปรับปรุง</li>
+    </ul>
+  );
+
+  const beforeLastSavedLabel = safeFormatDate(
+    data?.before?.recordedAt,
+    "d MMM yyyy HH:mm",
+    "ยังไม่บันทึก"
+  );
+  const afterLastSavedLabel = safeFormatDate(
+    data?.after?.recordedAt,
+    "d MMM yyyy HH:mm",
+    "ยังไม่บันทึก"
+  );
+
+  const afterLocked = !token ? false : !isBeforeComplete;
+  const afterLockedReason =
+    !token || isLoading
+      ? undefined
+      : !isBeforeComplete
+        ? "กรุณาบันทึกข้อมูล 'ก่อนเรียน' ให้ครบทั้ง 19 รายการก่อน จึงจะบันทึกผลหลังเรียนได้"
+        : undefined;
+
+  const currentPhase = activePhase;
+  const currentData = currentPhase === "before" ? data?.before : data?.after;
+  
+  // รวมข้อมูลจาก TestResults เข้ากับ BodyMeasurements
+  // แก้ไข: ถ้าไม่มี testResults ให้ใช้ข้อมูลจาก currentData เฉย ๆ
+  const mergedData = testResults && testResults.length > 0 
+    ? mergeTestResultsWithBodyMeasurements(currentData, testResults)
+    : currentData;
+  
+  const currentInitialValues = getInitialMeasurementFormValues(mergedData) as BodyMeasurementFormValues;
+  const currentLastSaved = currentPhase === "before" ? data?.before?.recordedAt : data?.after?.recordedAt;
+  const currentHelperContent = currentPhase === "before" ? beforeHelperContent : afterHelperContent;
+  const currentLocked = currentPhase === "after" ? afterLocked : false;
+  const currentLockedMessage = currentPhase === "after" ? afterLockedReason : undefined;
+
+  // Debug: แสดงข้อมูลที่โหลดมา (ใช้เฉพาะเมื่อ dev)
+  console.log("=== Body Measurements Debug ===");
+  console.log("Current phase:", currentPhase);
+  console.log("Current data:", currentData);
+  console.log("Test results:", testResults);
+  console.log("Test results length:", testResults?.length || 0);
+  console.log("Merged data:", mergedData);
+  console.log("Initial values:", currentInitialValues);
+  console.log("Use mock data:", process.env.NEXT_PUBLIC_USE_MOCKS);
+  console.log("Token exists:", !!token);
+  console.log("=== End Debug ===");
+
   if (shouldBlockAccess) {
     return null;
   }
@@ -219,10 +348,10 @@ export default function BodyMeasurementsPage() {
         </div>
       }
     >
-      {error && (
+      {(error || testError) && (
         <Alert
           variant="error"
-          message="ไม่สามารถโหลดข้อมูลการวัดได้ กรุณาลองใหม่อีกครั้ง"
+          message={`ไม่สามารถโหลดข้อมูลได้ กรุณาลองใหม่อีกครั้ง ${error ? '(Body Measurements)' : ''} ${testError ? '(Test Results)' : ''}`}
         />
       )}
 
@@ -230,8 +359,8 @@ export default function BodyMeasurementsPage() {
         <Alert variant="warning" message="กรุณาเข้าสู่ระบบเพื่อบันทึกข้อมูล" />
       )}
 
-      <section className="grid gap-4 lg:grid-cols-4">
-        <Card className="flex items-start gap-3 rounded-2xl border border-border-strong/80 bg-surface-elevated p-4 shadow-sm lg:col-span-2">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card className="flex items-start gap-3 rounded-2xl border border-border-strong/80 bg-surface-elevated p-4 shadow-sm">
           <span className="rounded-full bg-accent/10 p-2 text-accent">
             <Lightbulb className="h-5 w-5" />
           </span>
@@ -247,9 +376,9 @@ export default function BodyMeasurementsPage() {
             <ClipboardCheck className="h-5 w-5" />
           </span>
           <div>
-            <h2 className="text-sm font-semibold text-primary">วัดก่อนเรียนให้ครบทุกหัวข้อ</h2>
+            <h2 className="text-sm font-semibold text-primary">ข้อมูลสมรรถภาพโหลดอัตโนมัติ</h2>
             <p className="mt-1 text-sm text-muted">
-              เมื่อข้อมูลก่อนเรียนครบ 19 รายการ ระบบจะปลดล็อกฟอร์มหลังเรียนให้โดยอัตโนมัติ
+              ระบบจะดึงข้อมูล BMI, ความยืดหยุ่น, แรงบีบมือ และสมรรถภาพอื่นๆ ที่เคยทดสอบไว้มาแสดงอัตโนมัติ
             </p>
           </div>
         </Card>
@@ -277,47 +406,98 @@ export default function BodyMeasurementsPage() {
         </Card>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <BodyMeasurementFormCard
-          phase="before"
-          initialValues={getInitialMeasurementValues(data?.before)}
-          lastSaved={data?.before?.recordedAt}
-          disabled={!token}
-          loading={isLoading}
-          onSubmit={(values) => handleSubmit("before", values)}
-          helperContent={
-            <ul className="mt-3 space-y-2 rounded-xl bg-surface-strong/60 p-3 text-xs text-muted">
-              <li>• วัดในช่วงเวลาเดียวกันทุกครั้งเพื่อเทียบผลได้ง่าย</li>
-              <li>• ให้เพื่อนช่วยอ่านค่าและจดบันทึก ลดความคลาดเคลื่อน</li>
-              <li>• หากค่าผิดสามารถแก้ไขและบันทึกซ้ำได้ทันที</li>
-            </ul>
-          }
-        />
-        <BodyMeasurementFormCard
-          phase="after"
-          initialValues={getInitialMeasurementValues(data?.after)}
-          lastSaved={data?.after?.recordedAt}
-          disabled={!token}
-          loading={isLoading}
-          locked={!token ? false : !isBeforeComplete}
-          lockedReason={
-            !token || isLoading
-              ? undefined
-              : !isBeforeComplete
-                ? "กรุณาบันทึกข้อมูล 'ก่อนเรียน' ให้ครบทั้ง 19 รายการก่อน จึงจะบันทึกผลหลังเรียนได้"
-                : undefined
-          }
-          helperContent={
-            <ul className="mt-3 space-y-2 rounded-xl bg-surface-strong/60 p-3 text-xs text-muted">
-              <li>• พักหัวใจให้เต้นสม่ำเสมอก่อนวัดหลังเรียน 3-5 นาที</li>
-              <li>• ใช้อุปกรณ์ชุดเดิมกับช่วงก่อนเรียนเพื่อความแม่นยำ</li>
-              <li>• เปรียบเทียบกับค่าก่อนเรียนทันทีเพื่อวางแผนปรับปรุง</li>
-            </ul>
-          }
-          onSubmit={(values) => handleSubmit("after", values)}
-        />
-      </div>
+      <section className="mt-8 space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-xl font-semibold text-primary">บันทึกข้อมูลสัดส่วน</h2>
+            <p className="text-sm text-muted">
+              เลือกช่วงเวลาที่ต้องการบันทึก ทั้งสองแบบฟอร์มบันทึกลงชีตเดียวกัน และหากต้องการเปิดอีกแบบฟอร์มพร้อมกันให้เปิดหน้านี้ในหน้าต่างใหม่
+            </p>
+          </div>
+          <div className="flex gap-2 rounded-full bg-surface-strong/60 p-1">
+            <Button
+              size="sm"
+              variant={activePhase === "before" ? "primary" : "ghost"}
+              className={cn(
+                "rounded-full px-5",
+                activePhase === "before" ? "" : "text-muted hover:text-primary",
+              )}
+              onClick={() => setActivePhase("before")}
+            >
+              ก่อนเรียน
+            </Button>
+            <Button
+              size="sm"
+              variant={activePhase === "after" ? "primary" : "ghost"}
+              className={cn(
+                "rounded-full px-5",
+                activePhase === "after" ? "" : "text-muted hover:text-primary",
+              )}
+              onClick={() => setActivePhase("after")}
+            >
+              หลังเรียน
+            </Button>
+          </div>
+        </div>
 
+        <div className="flex flex-wrap gap-2 text-xs text-muted">
+          <span className="rounded-full bg-surface px-3 py-1">
+            ก่อนเรียน: {beforeLastSavedLabel}
+            {data?.before && <span className="ml-2 text-green-600">✓ มีข้อมูล</span>}
+          </span>
+          <span className="rounded-full bg-surface px-3 py-1">
+            หลังเรียน: {afterLastSavedLabel}
+            {data?.after && <span className="ml-2 text-green-600">✓ มีข้อมูล</span>}
+          </span>
+          <span className="rounded-full bg-blue-100 text-blue-700 px-3 py-1">
+            กำลังแสดง: {activePhase === "before" ? "ก่อนเรียน" : "หลังเรียน"}
+          </span>
+          {testResults && testResults.length > 0 && (
+            <span className="rounded-full bg-emerald-100 text-emerald-700 px-3 py-1">
+              ✓ ดึงข้อมูลจากการทดสอบ {testResults.length} รายการ
+            </span>
+          )}
+          {(!testResults || testResults.length === 0) && (
+            <span className="rounded-full bg-orange-100 text-orange-700 px-3 py-1">
+              ⚠ ไม่พบข้อมูลการทดสอบ
+            </span>
+          )}
+        </div>
+
+        {/* Debug Info */}
+        {process.env.NODE_ENV === "development" && (
+          <div className="mb-4 p-4 bg-gray-100 rounded-lg">
+            <h3 className="font-bold mb-2">Debug Information:</h3>
+            <div className="text-sm space-y-1">
+              <div>Phase: {currentPhase}</div>
+              <div>Mock Mode: {process.env.NEXT_PUBLIC_USE_MOCKS}</div>
+              <div>Token: {token ? "Available" : "Missing"}</div>
+              <div>Test Results: {testResults ? `${testResults.length} items` : "None"}</div>
+              <div>Current Data: {currentData ? "Available" : "None"}</div>
+              <div>Merged Data Keys: {mergedData ? Object.keys(mergedData).join(", ") : "None"}</div>
+              {testResults && testResults.length > 0 && (
+                <div>
+                  <div>Test Types: {testResults.map(r => r.testType).join(", ")}</div>
+                  <div>Sample Values: {JSON.stringify(testResults.slice(0, 2), null, 2)}</div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <BodyMeasurementFormCard
+          key={`${currentPhase}-${currentLastSaved || 'empty'}`}
+          phase={currentPhase}
+          initialValues={currentInitialValues}
+          lastSaved={currentLastSaved}
+          disabled={!token}
+          loading={isLoading}
+          locked={currentLocked}
+          lockedReason={currentLockedMessage}
+          helperContent={currentHelperContent}
+          onSubmit={(values) => handleSubmit(currentPhase, values)}
+        />
+      </section>
       <section className="mt-10 space-y-4">
         <h2 className="text-xl font-semibold text-primary">
           สรุปการเปลี่ยนแปลงก่อนและหลังการเรียน
@@ -382,6 +562,8 @@ function BodyMeasurementFormCard({
       BodyMeasurementFormValues
     >,
     defaultValues: initialValues,
+    // เพิ่ม mode เพื่อให้ validation ทำงานทันทีเมื่อมีการเปลี่ยนแปลง
+    mode: "onChange",
   });
   const [success, setSuccess] = useState<string>();
   const [error, setError] = useState<string>();
@@ -392,15 +574,28 @@ function BodyMeasurementFormCard({
   });
 
   useEffect(() => {
-    form.reset(initialValues);
+    // Reset form แต่เฉพาะเมื่อค่า initialValues เปลี่ยนแปลงจริงๆ 
+    // และมีข้อมูลใหม่จาก API มา
+    const hasData = Object.values(initialValues).some(value => 
+      value !== "" && value !== undefined && value !== null
+    );
+    
+    if (hasData || Object.keys(initialValues).length > 0) {
+      form.reset(initialValues);
+    }
   }, [initialValues, form]);
 
   const handleSubmit = async (values: BodyMeasurementFormValues) => {
     setError(undefined);
     setSuccess(undefined);
     try {
-      await onSubmit(values);
-      setSuccess("บันทึกข้อมูลเรียบร้อยแล้ว");
+      const result = await onSubmit(values);
+      setSuccess("บันทึกข้อมูลเรียบร้อยแล้ว ฟอร์มได้รับการอัปเดตแล้ว");
+      
+      // ซ่อนข้อความสำเร็จหลังจาก 3 วินาที
+      setTimeout(() => {
+        setSuccess(undefined);
+      }, 3000);
     } catch (err) {
       console.error(err);
       setError(

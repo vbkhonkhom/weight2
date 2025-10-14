@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useGlobalLoading } from "@/providers/loading-provider";
 import useSWR from "swr";
 import { AppShell } from "@/components/layout/app-shell";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import type { InstructorDashboardPayload } from "@/lib/types";
 import { useSession } from "@/providers/session-provider";
 import { ImportStudentsDialog, type ImportStudentsSummary } from "@/components/instructor/import-students-dialog";
 import { StudentAccessGuide } from "@/components/instructor/student-access-guide";
+import { ClassDetailView } from "@/components/instructor/class-detail-view";
 import { Clipboard, UsersRound, UploadCloud } from "lucide-react";
 
 interface GuideState {
@@ -23,8 +25,15 @@ interface GuideState {
   summary?: ImportStudentsSummary;
 }
 
+interface SelectedClass {
+  id: string;
+  className: string;
+  classCode: string;
+}
+
 export default function ClassesPage() {
   const router = useRouter();
+  const { showLoading, hideLoading } = useGlobalLoading();
   const { session, isRestoring } = useSession();
   const [error, setError] = useState<string>();
   const [className, setClassName] = useState("");
@@ -32,6 +41,7 @@ export default function ClassesPage() {
   const [importTarget, setImportTarget] = useState<GuideState | null>(null);
   const [guideState, setGuideState] = useState<GuideState | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [selectedClass, setSelectedClass] = useState<SelectedClass | null>(null);
 
   useEffect(() => {
     if (!isRestoring && session?.user?.role !== "instructor") {
@@ -51,6 +61,26 @@ export default function ClassesPage() {
     return null;
   }
 
+  const classes = data?.classes ?? [];
+
+  const handleOpenImportDialog = (classId: string) => {
+    const target = classes.find((klass) => klass.id === classId);
+    if (!target) return;
+    setImportTarget({
+      classId: target.id,
+      className: target.className,
+      classCode: target.classCode,
+    });
+  };
+
+  const handleViewClassDetails = (klass: { id: string; className: string; classCode: string }) => {
+    setSelectedClass({
+      id: klass.id,
+      className: klass.className,
+      classCode: klass.classCode,
+    });
+  };
+
   const handleCreateClass = async () => {
     if (!className.trim()) {
       setError("กรุณากรอกชื่อชั้นเรียน");
@@ -60,6 +90,7 @@ export default function ClassesPage() {
     try {
       setError(undefined);
       setIsCreating(true);
+      showLoading("กำลังบันทึกข้อมูลชั้นเรียน...");
       await api.createClass(session.token, className.trim());
       setClassName("");
       await mutate();
@@ -67,6 +98,7 @@ export default function ClassesPage() {
       console.error(err);
       setError("ไม่สามารถสร้างชั้นเรียนใหม่ได้");
     } finally {
+      hideLoading();
       setIsCreating(false);
     }
   };

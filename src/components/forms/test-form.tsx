@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
 import { api } from "@/lib/api";
 import { useSession } from "@/providers/session-provider";
+import { useGlobalLoading } from "@/providers/loading-provider";
 import { formatNumber } from "@/lib/utils";
 
 const sharedFields = z.object({
@@ -113,6 +114,7 @@ export function TestForm<T extends TestType>({
   onRecorded,
 }: TestFormProps<T>) {
   const { session } = useSession();
+  const { showLoading, hideLoading } = useGlobalLoading();
   const [successMessage, setSuccessMessage] = useState<string>();
   const [errorMessage, setErrorMessage] = useState<string>();
   const schema = schemaMap[testType] as SchemaMap[T];
@@ -152,7 +154,7 @@ export function TestForm<T extends TestType>({
 
   const handleSubmit = async (values: FormValues<T>) => {
     if (!session?.token) {
-      setErrorMessage("กรุณาเข้าสู่ระบบก่อนบันทึกผล");
+      setErrorMessage("กรุณาเข้าสู่ระบบก่อนบันทึกข้อมูล");
       return;
     }
     setErrorMessage(undefined);
@@ -160,13 +162,16 @@ export function TestForm<T extends TestType>({
 
     try {
       const payload = createPayload(testType, values);
+      showLoading("กำลังบันทึกผลการทดสอบ...");
       await api.recordTest(session.token, payload);
-      setSuccessMessage("บันทึกผลเรียบร้อยแล้ว");
+      setSuccessMessage("บันทึกผลล่าสุดเรียบร้อยแล้ว");
       form.reset({ notes: "" } as FormValues<T>);
       onRecorded?.();
     } catch (error) {
       console.error(error);
-      setErrorMessage("เกิดข้อผิดพลาดในการบันทึก กรุณาลองใหม่อีกครั้ง");
+      setErrorMessage("ไม่สามารถบันทึกผลการทดสอบได้ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      hideLoading();
     }
   };
 

@@ -40,11 +40,6 @@ function VerifyOtpContent() {
       return;
     }
 
-    if (data.role !== "student") {
-      setError("การยืนยัน OTP ใช้สำหรับนักเรียนเท่านั้น");
-      return;
-    }
-
     if (emailFromQuery && data.email.toLowerCase() !== emailFromQuery) {
       setInfo("กำลังใช้ข้อมูลการลงทะเบียนล่าสุดที่บันทึกไว้");
     }
