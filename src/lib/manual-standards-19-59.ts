@@ -1,6 +1,7 @@
 import type { StandardRow } from '@/lib/types';
 
-export const MANUAL_STANDARDS_19_59: StandardRow[] = [
+// Store manual standards without id; ids will be generated at load time.
+export const MANUAL_STANDARDS_19_59: Omit<StandardRow, 'id'>[] = [
   { testType: 'bmi', gender: 'male', ageMin: 19, ageMax: 24, category: 'อ้วนมาก', minValue: 28.64, maxValue: null, comparison: 'range' },
   { testType: 'bmi', gender: 'male', ageMin: 19, ageMax: 24, category: 'อ้วน', minValue: 23.9, maxValue: 28.63, comparison: 'range' },
   { testType: 'bmi', gender: 'male', ageMin: 19, ageMax: 24, category: 'สมส่วน', minValue: 19.16, maxValue: 23.89, comparison: 'range' },

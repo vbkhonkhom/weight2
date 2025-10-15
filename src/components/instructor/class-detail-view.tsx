@@ -78,7 +78,7 @@ function SortableHeader(props: {
   const { label, field, sortField, sortDirection, onSort, align = "left" } =
     props;
   const active = sortField === field;
-  const ariaSort = active
+  const ariaSort: "ascending" | "descending" | "none" = active
     ? sortDirection === "asc"
       ? "ascending"
       : "descending"
@@ -88,7 +88,7 @@ function SortableHeader(props: {
   return (
     <button
       type="button"
-      aria-sort={ariaSort as any}
+      aria-sort={ariaSort}
       onClick={() => onSort(field)}
       className={`inline-flex items-center gap-1 whitespace-nowrap font-medium text-foreground hover:text-primary ${
         align === "right" ? "justify-end w-full" : ""

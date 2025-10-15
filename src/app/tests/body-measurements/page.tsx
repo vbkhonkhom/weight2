@@ -206,32 +206,37 @@ export default function BodyMeasurementsPage() {
       throw new Error("กรุณาเข้าสู่ระบบก่อนบันทึกข้อมูล");
     }
 
-    // แปลงข้อมูลจาก string form values เป็น number สำหรับ API
-    const convertedValues: any = {};
-    
+    // แปลงข้อมูลจาก string form values เป็น number สำหรับ API (typed)
+    const convertedValues: Partial<BodyMeasurementValueMap> = {};
+
     BODY_MEASUREMENT_FIELDS.forEach((field) => {
       if (field.type === "single") {
-        const key = field.key;
+        const key = field.key as keyof BodyMeasurementValueMap;
         const value = values[key as keyof BodyMeasurementFormValues];
+        // @ts-expect-error dynamic key assignment within union
         convertedValues[key] = value && String(value).trim() !== "" ? Number(value) : null;
       } else {
-        const leftKey = field.keys.left;
-        const rightKey = field.keys.right;
+        const leftKey = field.keys.left as keyof BodyMeasurementValueMap;
+        const rightKey = field.keys.right as keyof BodyMeasurementValueMap;
         const leftValue = values[leftKey as keyof BodyMeasurementFormValues];
         const rightValue = values[rightKey as keyof BodyMeasurementFormValues];
-        
+        // @ts-expect-error dynamic key assignment within union
         convertedValues[leftKey] = leftValue && String(leftValue).trim() !== "" ? Number(leftValue) : null;
+        // @ts-expect-error dynamic key assignment within union
         convertedValues[rightKey] = rightValue && String(rightValue).trim() !== "" ? Number(rightValue) : null;
       }
     });
-    
-    // เพิ่ม notes แยกต่างหาก
+
     convertedValues.notes = values.notes || null;
 
     console.log("Form values:", values);
     console.log("Converted values for API:", convertedValues);
 
-    const payload = await api.recordBodyMeasurements(token, phase, convertedValues);
+    const payload = await api.recordBodyMeasurements(
+      token,
+      phase,
+      convertedValues as BodyMeasurementValueMap,
+    );
     mutate(payload, false);
     return payload;
   };

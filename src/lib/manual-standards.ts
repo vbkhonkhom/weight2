@@ -1,7 +1,10 @@
 import type { StandardRow, TestResult, TestType } from "@/lib/types";
 import { MANUAL_STANDARDS_19_59 } from "./manual-standards-19-59";
 
-const MANUAL_STANDARD_ROWS: StandardRow[] = MANUAL_STANDARDS_19_59;
+// Generate stable IDs for standards at module load
+const MANUAL_STANDARD_ROWS: StandardRow[] = MANUAL_STANDARDS_19_59.map(
+  (row, idx) => ({ id: `manual_19_59_${idx + 1}`, ...row }),
+);
 
 interface ManualEvaluationOptions {
   testType: TestType;
