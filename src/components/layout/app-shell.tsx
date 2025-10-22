@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ClipboardList, Users, Ruler, BarChart3, GraduationCap, Dumbbell, Settings } from "lucide-react";
+import { LayoutDashboard, ClipboardList, Users, Ruler, BarChart3, GraduationCap, Dumbbell, Settings, FileBarChart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn, formatRole } from "@/lib/utils";
@@ -33,6 +33,7 @@ const BASE_NAV: Record<"student" | "instructor", NavItem[]> = {
   instructor: [
     { href: "/dashboard", label: "ภาพรวม", icon: LayoutDashboard },
     { href: "/classes", label: "จัดการชั้นเรียน", icon: Users },
+    { href: "/instructor/reports", label: "รายงานและสถิติ", icon: FileBarChart },
     { href: "/standards", label: "เกณฑ์มาตรฐาน", icon: Ruler },
     { href: "/instructor/manage-sports", label: "จัดการประเภทกีฬา", icon: Dumbbell },
     { href: "/instructor/manage-criteria", label: "จัดการเกณฑ์สมรรถภาพ", icon: Settings },

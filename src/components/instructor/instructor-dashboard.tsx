@@ -265,6 +265,10 @@ export function InstructorDashboard() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Button onClick={() => handleNavigateTo("/instructor/reports")}>
+            <FileBarChart className="mr-2 h-4 w-4" />
+            รายงานและสถิติ
+          </Button>
           <Button onClick={() => setShowCreateClass(true)}>
             <Plus className="mr-2 h-4 w-4" />
             สร้างชั้นเรียน
