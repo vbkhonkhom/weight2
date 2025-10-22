@@ -1,6 +1,64 @@
-# 🏃‍♀️ WTH Fitness App — คู่มือใช้งานฉบับครบถ้วนสำหรับมือใหม่
+# 🏃‍♀️ WTH Fitness App — ระบบจัดการสมรรถภาพนักกีฬา
 
-ขอต้อนรับสู่โครงการ **WTH Fitness App** ระบบช่วยครูพลศึกษาและนักเรียนบันทึกผลการทดสอบสมรรถภาพ เทียบเกณฑ์กรมพลศึกษา และสื่อสารข้อมูลผ่านแดชบอร์ดเดียว โดยใช้เพียง Google Account กับเว็บเบราว์เซอร์ ไม่ต้องมีพื้นฐานด้านโปรแกรมครับ
+> ระบบช่วยครูพลศึกษาและนักเรียน/นักกีฬาบันทึกผลการทดสอบสมรรถภาพ เทียบเกณฑ์กรมพลศึกษา และสื่อสารข้อมูลผ่านแดชบอร์ดเดียว
+
+[![Next.js](https://img.shields.io/badge/Next.js-15.5.4-black?logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![Google Apps Script](https://img.shields.io/badge/Apps%20Script-Backend-green?logo=google)](https://developers.google.com/apps-script)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+---
+
+## 📚 เอกสารแยกตามหมวด
+
+เลือกอ่านตามความต้องการของคุณ:
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/user-manual.png" width="64" alt="Getting Started"/><br/>
+      <b><a href="docs/getting-started.md">🚀 เริ่มต้นใช้งาน</a></b><br/>
+      <sub>ติดตั้ง Deploy ครั้งแรก</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/teacher.png" width="64" alt="Instructor"/><br/>
+      <b><a href="docs/instructor-guide.md">👨‍🏫 คู่มืออาจารย์</a></b><br/>
+      <sub>จัดการชั้นเรียน ดูผล</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/student-male.png" width="64" alt="Student"/><br/>
+      <b><a href="docs/student-guide.md">🎓 คู่มือนักเรียน</a></b><br/>
+      <sub>บันทึกผล ดูสถิติ</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/medal.png" width="64" alt="Athlete"/><br/>
+      <b><a href="docs/athlete-guide.md">🏆 คู่มือนักกีฬา</a></b><br/>
+      <sub>ติดตามสมรรถภาพ</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/google-sheets.png" width="64" alt="Google Sheets"/><br/>
+      <b><a href="docs/gas-setup.md">📊 ตั้งค่า Backend</a></b><br/>
+      <sub>Google Sheets + Apps Script</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/api-settings.png" width="64" alt="API"/><br/>
+      <b><a href="docs/api-reference.md">🔌 API Reference</a></b><br/>
+      <sub>Endpoints ทั้งหมด</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/maintenance.png" width="64" alt="Development"/><br/>
+      <b><a href="docs/development.md">🛠️ สำหรับนักพัฒนา</a></b><br/>
+      <sub>Architecture & Contributing</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.icons8.com/fluency/96/help.png" width="64" alt="FAQ"/><br/>
+      <b><a href="docs/faq.md">❓ FAQ</a></b><br/>
+      <sub>คำถามที่พบบ่อย</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

@@ -15,6 +15,8 @@ const SHEET_NAMES = {
   TEST_RESULTS: "TestResults",
   STANDARDS: "Standards",
   BODY_MEASUREMENTS: "BodyMeasurements",
+  SPORT_TYPES: "SportTypes",
+  FITNESS_CRITERIA: "FitnessCriteria",
 };
 
 const HEADERS = {
@@ -27,6 +29,8 @@ const HEADERS = {
     "gender",
     "birthdate",
     "class_id",
+    "sport_type",
+    "position",
     "created_at",
     "updated_at",
   ],
@@ -86,6 +90,26 @@ const HEADERS = {
     "ankle_right",
     "notes",
   ],
+  SportTypes: [
+    "id",
+    "name",
+    "positions",
+    "created_at",
+  ],
+  FitnessCriteria: [
+    "id",
+    "sport_type",
+    "gender",
+    "age_min",
+    "age_max",
+    "test_type",
+    "excellent",
+    "good",
+    "fair",
+    "poor",
+    "unit",
+    "created_at",
+  ],
 };
 
 const CLASS_ROSTER_HEADERS = [
@@ -104,6 +128,8 @@ const HEADERS_BY_SHEET = {
   [SHEET_NAMES.TEST_RESULTS]: HEADERS.TestResults,
   [SHEET_NAMES.STANDARDS]: HEADERS.Standards,
   [SHEET_NAMES.BODY_MEASUREMENTS]: HEADERS.BodyMeasurements,
+  [SHEET_NAMES.SPORT_TYPES]: HEADERS.SportTypes,
+  [SHEET_NAMES.FITNESS_CRITERIA]: HEADERS.FitnessCriteria,
 };
 
 const BODY_MEASUREMENT_FIELDS = [
@@ -342,6 +368,32 @@ function handleRequest(method, e) {
             changePassword(user, payload),
           ),
         );
+
+      // Sport Types Management
+      case "getSportTypes":
+        return respond(requireAuth(token, "instructor", () => getSportTypes()));
+
+      case "addSportType":
+        return respond(requireAuth(token, "instructor", () => addSportType(payload)));
+
+      case "updateSportType":
+        return respond(requireAuth(token, "instructor", () => updateSportType(payload)));
+
+      case "deleteSportType":
+        return respond(requireAuth(token, "instructor", () => deleteSportType(payload)));
+
+      // Fitness Criteria Management
+      case "getFitnessCriteria":
+        return respond(requireAuth(token, "instructor", () => getFitnessCriteria()));
+
+      case "addFitnessCriteria":
+        return respond(requireAuth(token, "instructor", () => addFitnessCriteria(payload)));
+
+      case "updateFitnessCriteria":
+        return respond(requireAuth(token, "instructor", () => updateFitnessCriteria(payload)));
+
+      case "deleteFitnessCriteria":
+        return respond(requireAuth(token, "instructor", () => deleteFitnessCriteria(payload)));
 
       default:
         return respondError(`Unsupported action: ${action}`, 404);
@@ -3899,5 +3951,239 @@ function runFirstTimeSetupAll() {
 
   Logger.log(logs.join("\n"));
   try { SpreadsheetApp.getActive().toast("First-time setup เสร็จแล้ว\nดูรายละเอียดใน View → Logs"); } catch (_) {}
+}
+
+// ===============================================================
+// --- Sport Types Management ---
+// ===============================================================
+
+function getSportTypes() {
+  const sheet = getSheet(SHEET_NAMES.SPORT_TYPES);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const rows = data.slice(1);
+
+  return rows.map(row => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      if (h === "positions") {
+        // Parse positions from comma-separated string
+        obj[h] = row[i] ? row[i].split(",").map(p => p.trim()) : [];
+      } else {
+        obj[h] = row[i];
+      }
+    });
+    return obj;
+  });
+}
+
+function addSportType(payload) {
+  const { name, positions } = payload;
+  if (!name || !positions || !Array.isArray(positions)) {
+    throw new Error("name and positions array are required");
+  }
+
+  const now = new Date().toISOString();
+  const newSportType = {
+    id: generateId(),
+    name: name,
+    positions: positions.join(", "), // Store as comma-separated string
+    created_at: now,
+  };
+
+  appendRow(SHEET_NAMES.SPORT_TYPES, HEADERS.SportTypes, newSportType);
+  
+  // Return the created sport type with parsed positions
+  return {
+    ...newSportType,
+    positions: positions,
+  };
+}
+
+function updateSportType(payload) {
+  const { id, name, positions } = payload;
+  if (!id) throw new Error("id is required");
+
+  const sheet = getSheet(SHEET_NAMES.SPORT_TYPES);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === id) {
+      if (name !== undefined) {
+        const idxName = headers.indexOf("name");
+        data[i][idxName] = name;
+      }
+      if (positions !== undefined && Array.isArray(positions)) {
+        const idxPos = headers.indexOf("positions");
+        data[i][idxPos] = positions.join(", ");
+      }
+      sheet.getRange(i + 1, 1, 1, headers.length).setValues([data[i]]);
+      
+      return {
+        id: data[i][idxId],
+        name: data[i][headers.indexOf("name")],
+        positions: data[i][headers.indexOf("positions")].split(",").map(p => p.trim()),
+        created_at: data[i][headers.indexOf("created_at")],
+      };
+    }
+  }
+  throw new Error("Sport type not found");
+}
+
+function deleteSportType(payload) {
+  const { id } = payload;
+  if (!id) throw new Error("id is required");
+
+  const sheet = getSheet(SHEET_NAMES.SPORT_TYPES);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === id) {
+      sheet.deleteRow(i + 1);
+      return { success: true, message: "Sport type deleted" };
+    }
+  }
+  throw new Error("Sport type not found");
+}
+
+// ===============================================================
+// --- Fitness Criteria Management ---
+// ===============================================================
+
+function getFitnessCriteria() {
+  const sheet = getSheet(SHEET_NAMES.FITNESS_CRITERIA);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const rows = data.slice(1);
+
+  return rows.map(row => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      // Convert snake_case to camelCase for frontend
+      const camelKey = h.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+      obj[camelKey] = row[i];
+    });
+    return obj;
+  });
+}
+
+function addFitnessCriteria(payload) {
+  const {
+    sportType,
+    gender,
+    ageMin,
+    ageMax,
+    testType,
+    excellent,
+    good,
+    fair,
+    poor,
+    unit,
+  } = payload;
+
+  if (!sportType || !gender || !testType) {
+    throw new Error("sportType, gender, and testType are required");
+  }
+
+  const now = new Date().toISOString();
+  const newCriteria = {
+    id: generateId(),
+    sport_type: sportType,
+    gender: gender,
+    age_min: ageMin || 0,
+    age_max: ageMax || 100,
+    test_type: testType,
+    excellent: excellent || "",
+    good: good || "",
+    fair: fair || "",
+    poor: poor || "",
+    unit: unit || "",
+    created_at: now,
+  };
+
+  appendRow(SHEET_NAMES.FITNESS_CRITERIA, HEADERS.FitnessCriteria, newCriteria);
+
+  // Return in camelCase for frontend
+  return {
+    id: newCriteria.id,
+    sportType: newCriteria.sport_type,
+    gender: newCriteria.gender,
+    ageMin: newCriteria.age_min,
+    ageMax: newCriteria.age_max,
+    testType: newCriteria.test_type,
+    excellent: newCriteria.excellent,
+    good: newCriteria.good,
+    fair: newCriteria.fair,
+    poor: newCriteria.poor,
+    unit: newCriteria.unit,
+    createdAt: newCriteria.created_at,
+  };
+}
+
+function updateFitnessCriteria(payload) {
+  const { id, ...updates } = payload;
+  if (!id) throw new Error("id is required");
+
+  const sheet = getSheet(SHEET_NAMES.FITNESS_CRITERIA);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === id) {
+      // Map camelCase to snake_case
+      const fieldMap = {
+        sportType: "sport_type",
+        ageMin: "age_min",
+        ageMax: "age_max",
+        testType: "test_type",
+      };
+
+      Object.keys(updates).forEach(key => {
+        const snakeKey = fieldMap[key] || key;
+        const idx = headers.indexOf(snakeKey);
+        if (idx !== -1) {
+          data[i][idx] = updates[key];
+        }
+      });
+
+      sheet.getRange(i + 1, 1, 1, headers.length).setValues([data[i]]);
+
+      // Return updated object in camelCase
+      const result = {};
+      headers.forEach((h, idx) => {
+        const camelKey = h.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+        result[camelKey] = data[i][idx];
+      });
+      return result;
+    }
+  }
+  throw new Error("Fitness criteria not found");
+}
+
+function deleteFitnessCriteria(payload) {
+  const { id } = payload;
+  if (!id) throw new Error("id is required");
+
+  const sheet = getSheet(SHEET_NAMES.FITNESS_CRITERIA);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === id) {
+      sheet.deleteRow(i + 1);
+      return { success: true, message: "Fitness criteria deleted" };
+    }
+  }
+  throw new Error("Fitness criteria not found");
 }
 

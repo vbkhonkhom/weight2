@@ -1,4 +1,4 @@
-export type Role = "student" | "instructor";
+export type Role = "student" | "instructor" | "athlete";
 
 export type TestType =
   | "bmi"
@@ -58,6 +58,8 @@ export interface User {
   birthdate: string; // ISO string yyyy-mm-dd
   classId?: string;
   className?: string;
+  sportType?: string; // สำหรับนักกีฬา
+  position?: string;  // สำหรับนักกีฬา
   createdAt: string;
   updatedAt: string;
 }

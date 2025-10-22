@@ -58,17 +58,29 @@ export function LoadingOverlayProvider({
   return (
     <LoadingOverlayContext.Provider value={value}>
       {children}
-      {state.isOpen ? (
-        <div className="fixed inset-0 z-[999] flex items-center justify-center bg-surface/70 backdrop-blur-md">
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-border/40 bg-surface-elevated px-8 py-6 shadow-strong">
-            <span className="h-10 w-10 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-            <p className="text-sm font-medium text-primary">
-              {state.message ?? "กำลังบันทึกข้อมูล..."}
-            </p>
-            <p className="text-xs text-muted">กรุณารอสักครู่ ข้อมูลจะอัปเดตทันที</p>
+      {state.isOpen && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-8 max-w-sm mx-4">
+            <div className="flex flex-col items-center gap-4">
+              <div className="relative">
+                <div className="w-16 h-16 border-4 border-primary/30 rounded-full"></div>
+                <div className="absolute top-0 left-0 w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+              </div>
+              <div className="text-center space-y-2">
+                <p className="text-lg font-semibold text-foreground">
+                  {state.message || "กำลังโหลด..."}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  กรุณารอสักครู่ อย่ากดออกหรือรีเฟรชหน้า
+                </p>
+              </div>
+              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-primary to-blue-500 rounded-full animate-pulse" />
+              </div>
+            </div>
           </div>
         </div>
-      ) : null}
+      )}
     </LoadingOverlayContext.Provider>
   );
 }
