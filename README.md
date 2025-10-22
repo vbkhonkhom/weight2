@@ -9,56 +9,164 @@
 
 ---
 
-## 📚 เอกสารแยกตามหมวด
+## 📚 คู่มือการใช้งาน
 
-เลือกอ่านตามความต้องการของคุณ:
+<details open>
+<summary><b>🚀 เริ่มต้นใช้งาน</b> - ติดตั้งและ Deploy ครั้งแรก</summary>
 
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/user-manual.png" width="64" alt="Getting Started"/><br/>
-      <b><a href="docs/getting-started.md">🚀 เริ่มต้นใช้งาน</a></b><br/>
-      <sub>ติดตั้ง Deploy ครั้งแรก</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/teacher.png" width="64" alt="Instructor"/><br/>
-      <b><a href="docs/instructor-guide.md">👨‍🏫 คู่มืออาจารย์</a></b><br/>
-      <sub>จัดการชั้นเรียน ดูผล</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/student-male.png" width="64" alt="Student"/><br/>
-      <b><a href="docs/student-guide.md">🎓 คู่มือนักเรียน</a></b><br/>
-      <sub>บันทึกผล ดูสถิติ</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/medal.png" width="64" alt="Athlete"/><br/>
-      <b><a href="docs/athlete-guide.md">🏆 คู่มือนักกีฬา</a></b><br/>
-      <sub>ติดตามสมรรถภาพ</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/google-sheets.png" width="64" alt="Google Sheets"/><br/>
-      <b><a href="docs/gas-setup.md">📊 ตั้งค่า Backend</a></b><br/>
-      <sub>Google Sheets + Apps Script</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/api-settings.png" width="64" alt="API"/><br/>
-      <b><a href="docs/api-reference.md">🔌 API Reference</a></b><br/>
-      <sub>Endpoints ทั้งหมด</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/maintenance.png" width="64" alt="Development"/><br/>
-      <b><a href="docs/development.md">🛠️ สำหรับนักพัฒนา</a></b><br/>
-      <sub>Architecture & Contributing</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.icons8.com/fluency/96/help.png" width="64" alt="FAQ"/><br/>
-      <b><a href="docs/faq.md">❓ FAQ</a></b><br/>
-      <sub>คำถามที่พบบ่อย</sub>
-    </td>
-  </tr>
-</table>
+### ข้อกำหนดเบื้องต้น
+- Node.js 18+
+- บัญชี Google
+- Git
+
+### Quick Start
+```bash
+# 1. Clone โปรเจกต์
+git clone https://github.com/Hakuma17/WTHFitnessApp.git
+cd WTHFitnessApp
+
+# 2. ติดตั้ง dependencies
+npm install
+
+# 3. ตั้งค่า environment
+cp .env.example .env.local
+# แก้ไข .env.local ใส่ข้อมูล Google Apps Script
+
+# 4. รัน development server
+npm run dev
+```
+
+📖 **[อ่านคู่มือเต็ม →](docs/getting-started.md)**
+
+</details>
+
+<details>
+<summary><b>👨‍🏫 คู่มืออาจารย์</b> - จัดการชั้นเรียนและดูผลการทดสอบ</summary>
+
+### ฟีเจอร์สำหรับอาจารย์
+- ✅ จัดการชั้นเรียนและนักเรียน
+- ✅ ดูผลการทดสอบและสถิติ
+- ✅ จัดการประเภทกีฬาและตำแหน่ง
+- ✅ ตั้งค่าเกณฑ์สมรรถภาพ
+- ✅ Export ข้อมูล CSV/PDF
+
+### เริ่มต้นอย่างรวดเร็ว
+1. Login ด้วยบัญชีอาจารย์
+2. สร้างชั้นเรียน
+3. นำเข้านักเรียน (CSV หรือทีละคน)
+4. เริ่มบันทึกผลการทดสอบ
+
+📖 **[อ่านคู่มือเต็ม →](docs/instructor-guide.md)**
+
+</details>
+
+<details>
+<summary><b>🎓 คู่มือนักเรียน</b> - บันทึกและติดตามผลการทดสอบ</summary>
+
+### การทดสอบ 5 ประเภท
+1. **BMI** - ดัชนีมวลกาย
+2. **Hand Grip** - ความแข็งแรงกล้ามเนื้อ
+3. **Sit & Reach** - ความยืดหยุ่น
+4. **Chair Stand** - ความอดทนกล้ามเนื้อ
+5. **Step Up** - ความทนทานระบบหัวใจ
+
+### วิธีใช้งาน
+1. ลงทะเบียนด้วยอีเมล @school.ac.th
+2. เลือก "นักเรียน" เป็นบทบาท
+3. กรอกข้อมูลส่วนตัว
+4. เริ่มบันทึกผลการทดสอบ
+
+📖 **[อ่านคู่มือเต็ม →](docs/student-guide.md)**
+
+</details>
+
+<details>
+<summary><b>🏆 คู่มือนักกีฬา</b> - ติดตามสมรรถภาพเฉพาะทาง</summary>
+
+### ฟีเจอร์พิเศษสำหรับนักกีฬา
+- 🏃 การทดสอบเฉพาะทางตามประเภทกีฬา
+- 📊 เกณฑ์มาตรฐานเฉพาะกีฬา
+- 📈 วิเคราะห์ข้อมูลเชิงลึก
+- 🎯 ตั้งเป้าหมายและแผนการฝึก
+
+### ประเภทกีฬาที่รองรับ
+- ⚽ ฟุตบอล (VO2 Max, Sprint, Agility)
+- 🏀 บาสเกตบอล (Vertical Jump, Lane Agility)
+- 🏐 วอลเลย์บอล (Block Jump, Spike Velocity)
+
+📖 **[อ่านคู่มือเต็ม →](docs/athlete-guide.md)**
+
+</details>
+
+<details>
+<summary><b>📊 ตั้งค่า Backend</b> - Google Sheets + Apps Script</summary>
+
+### ขั้นตอนการตั้งค่า
+1. สร้าง Google Sheets ใหม่
+2. เพิ่ม Sheets ทั้งหมด (Users, Classes, TestResults, ...)
+3. เปิด Apps Script Editor
+4. Copy โค้ดจาก `apps-script/main.gs`
+5. ตั้งค่า Script Properties
+6. Deploy เป็น Web App
+
+📖 **[อ่านคู่มือเต็ม →](docs/gas-setup.md)**
+
+</details>
+
+<details>
+<summary><b>🔌 API Reference</b> - Endpoints และการใช้งาน</summary>
+
+### Endpoints หลัก
+- `POST /exec?action=login` - เข้าสู่ระบบ
+- `POST /exec?action=register` - ลงทะเบียน
+- `POST /exec?action=addTestResult` - บันทึกผลทดสอบ
+- `POST /exec?action=getSportTypes` - ดึงประเภทกีฬา
+- `POST /exec?action=getFitnessCriteria` - ดึงเกณฑ์สมรรถภาพ
+
+📖 **[ดู API ทั้งหมด →](docs/api-reference.md)** (Coming soon)
+
+</details>
+
+<details>
+<summary><b>🛠️ สำหรับนักพัฒนา</b> - Architecture & Contributing</summary>
+
+### Tech Stack
+- **Frontend:** Next.js 15.5, TypeScript, Tailwind CSS
+- **Backend:** Google Apps Script + Google Sheets
+- **State:** SWR, React Context
+- **Forms:** React Hook Form + Zod
+
+### การพัฒนา
+```bash
+npm run dev          # Development server
+npm run build        # Production build
+npm run test         # Run tests
+npm run lint         # Lint code
+```
+
+📖 **[อ่านเพิ่มเติม →](docs/development.md)** (Coming soon)
+
+</details>
+
+<details>
+<summary><b>❓ FAQ</b> - คำถามที่พบบ่อย</summary>
+
+### คำถามยอดฮิต
+- **Q: Login ไม่ได้?** → ตรวจสอบ Apps Script URL และ API Key
+- **Q: ข้อมูลไม่บันทึก?** → เช็ค Google Sheets permissions
+- **Q: แก้ไขผลทดสอบได้ไหม?** → ต้องให้อาจารย์แก้ผ่าน Sheets
+
+📖 **[ดู FAQ ทั้งหมด →](docs/faq.md)** (Coming soon)
+
+</details>
+
+---
+
+### 🔗 ลิงก์ที่เป็นประโยชน์
+- 📝 [Architecture Diagram](docs/architecture.md)
+- 👥 [Sample Users](docs/sample-users.md)
+- 📖 [User Guide](docs/user-guide.md)
+- 🔧 [Setup Admin](setup-admin.md)
 
 ---
 
