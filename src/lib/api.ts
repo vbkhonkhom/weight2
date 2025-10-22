@@ -367,6 +367,81 @@ export const api = {
       token,
     });
   },
+
+  // Student Management
+  async updateStudent(token: string, data: {
+    studentId: string;
+    fullName?: string;
+    email?: string;
+    gender?: "male" | "female";
+    birthdate?: string;
+  }) {
+    return callApi<{ message: string }>({
+      action: "updateStudent",
+      method: "POST",
+      token,
+      body: data,
+    });
+  },
+
+  async deleteStudent(token: string, studentId: string) {
+    return callApi<{ message: string }>({
+      action: "deleteStudent",
+      method: "POST",
+      token,
+      body: { studentId },
+    });
+  },
+
+  async addStudent(token: string, data: {
+    classId: string;
+    fullName: string;
+    email: string;
+    gender: "male" | "female";
+    birthdate: string;
+  }) {
+    return callApi<{ message: string; studentId: string; tempPassword: string }>({
+      action: "addStudent",
+      method: "POST",
+      token,
+      body: data,
+    });
+  },
+
+  // Test Result Management
+  async deleteTestResult(token: string, resultId: string) {
+    return callApi<{ message: string }>({
+      action: "deleteTestResult",
+      method: "POST",
+      token,
+      body: { resultId },
+    });
+  },
+
+  async updateTestResult(token: string, data: {
+    resultId: string;
+    value?: number;
+    derivedValue?: number;
+    evaluation?: string;
+    notes?: string;
+  }) {
+    return callApi<{ message: string }>({
+      action: "updateTestResult",
+      method: "POST",
+      token,
+      body: data,
+    });
+  },
+
+  // Class Management
+  async deleteClass(token: string, classId: string) {
+    return callApi<{ message: string }>({
+      action: "deleteClass",
+      method: "POST",
+      token,
+      body: { classId },
+    });
+  },
 };
 
 /**

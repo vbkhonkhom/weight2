@@ -395,6 +395,27 @@ function handleRequest(method, e) {
       case "deleteFitnessCriteria":
         return respond(requireAuth(token, "instructor", () => deleteFitnessCriteria(payload)));
 
+      // Student Management
+      case "updateStudent":
+        return respond(requireAuth(token, "instructor", () => updateStudent(payload)));
+
+      case "deleteStudent":
+        return respond(requireAuth(token, "instructor", () => deleteStudent(payload)));
+
+      case "addStudent":
+        return respond(requireAuth(token, "instructor", () => addStudent(payload)));
+
+      // Test Result Management
+      case "deleteTestResult":
+        return respond(requireAuth(token, "instructor", () => deleteTestResult(payload)));
+
+      case "updateTestResult":
+        return respond(requireAuth(token, "instructor", () => updateTestResult(payload)));
+
+      // Class Management
+      case "deleteClass":
+        return respond(requireAuth(token, "instructor", () => deleteClass(payload)));
+
       default:
         return respondError(`Unsupported action: ${action}`, 404);
     }
@@ -4187,3 +4208,165 @@ function deleteFitnessCriteria(payload) {
   throw new Error("Fitness criteria not found");
 }
 
+// ========== STUDENT MANAGEMENT ==========
+
+function updateStudent(payload) {
+  const { studentId, fullName, email, gender, birthdate } = payload;
+  if (!studentId) throw new Error("studentId is required");
+
+  const sheet = getSheet(SHEET_NAMES.USERS);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === studentId) {
+      if (fullName) data[i][headers.indexOf("full_name")] = fullName;
+      if (email) data[i][headers.indexOf("email")] = email;
+      if (gender) data[i][headers.indexOf("gender")] = gender;
+      if (birthdate) data[i][headers.indexOf("birthdate")] = birthdate;
+      
+      data[i][headers.indexOf("updated_at")] = new Date().toISOString();
+      sheet.getRange(i + 1, 1, 1, headers.length).setValues([data[i]]);
+      
+      return { message: "Student updated successfully" };
+    }
+  }
+  throw new Error("Student not found");
+}
+
+function deleteStudent(payload) {
+  const { studentId } = payload;
+  if (!studentId) throw new Error("studentId is required");
+
+  const sheet = getSheet(SHEET_NAMES.USERS);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === studentId) {
+      sheet.deleteRow(i + 1);
+      return { message: "Student deleted successfully" };
+    }
+  }
+  throw new Error("Student not found");
+}
+
+function addStudent(payload) {
+  const { classId, fullName, email, gender, birthdate } = payload;
+  if (!classId || !fullName || !email || !gender || !birthdate) {
+    throw new Error("classId, fullName, email, gender, and birthdate are required");
+  }
+
+  const now = new Date().toISOString();
+  const studentId = generateId();
+  const tempPassword = generateTempPassword();
+  const passwordHash = hashPassword(tempPassword);
+
+  const newStudent = {
+    id: studentId,
+    role: "student",
+    email: email,
+    password_hash: passwordHash,
+    full_name: fullName,
+    gender: gender,
+    birthdate: birthdate,
+    class_id: classId,
+    created_at: now,
+    updated_at: now,
+  };
+
+  appendRow(SHEET_NAMES.USERS, HEADERS.Users, newStudent);
+  
+  return { 
+    message: "Student added successfully",
+    studentId: studentId,
+    tempPassword: tempPassword
+  };
+}
+
+// ========== TEST RESULT MANAGEMENT ==========
+
+function deleteTestResult(payload) {
+  const { resultId } = payload;
+  if (!resultId) throw new Error("resultId is required");
+
+  const sheet = getSheet(SHEET_NAMES.TEST_RESULTS);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === resultId) {
+      sheet.deleteRow(i + 1);
+      return { message: "Test result deleted successfully" };
+    }
+  }
+  throw new Error("Test result not found");
+}
+
+function updateTestResult(payload) {
+  const { resultId, value, derivedValue, evaluation, notes } = payload;
+  if (!resultId) throw new Error("resultId is required");
+
+  const sheet = getSheet(SHEET_NAMES.TEST_RESULTS);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === resultId) {
+      if (value !== undefined) data[i][headers.indexOf("value")] = value;
+      if (derivedValue !== undefined) data[i][headers.indexOf("derived_value")] = derivedValue;
+      if (evaluation) data[i][headers.indexOf("evaluation")] = evaluation;
+      if (notes !== undefined) data[i][headers.indexOf("notes")] = notes;
+      
+      data[i][headers.indexOf("updated_at")] = new Date().toISOString();
+      sheet.getRange(i + 1, 1, 1, headers.length).setValues([data[i]]);
+      
+      return { message: "Test result updated successfully" };
+    }
+  }
+  throw new Error("Test result not found");
+}
+
+// ========== CLASS MANAGEMENT ==========
+
+function deleteClass(payload) {
+  const { classId } = payload;
+  if (!classId) throw new Error("classId is required");
+
+  // Check if class has students
+  const userSheet = getSheet(SHEET_NAMES.USERS);
+  const userData = userSheet.getDataRange().getValues();
+  const userHeaders = userData[0];
+  const idxClassId = userHeaders.indexOf("class_id");
+  
+  if (idxClassId !== -1) {
+    for (let i = 1; i < userData.length; i++) {
+      if (userData[i][idxClassId] === classId) {
+        throw new Error("Cannot delete class with students. Please remove all students first.");
+      }
+    }
+  }
+
+  // Delete the class
+  const sheet = getSheet(SHEET_NAMES.CLASSES);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idxId = headers.indexOf("id");
+  if (idxId === -1) throw new Error("id column not found");
+
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idxId] === classId) {
+      sheet.deleteRow(i + 1);
+      return { message: "Class deleted successfully" };
+    }
+  }
+  throw new Error("Class not found");
+}

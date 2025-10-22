@@ -1,10 +1,23 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, BookOpen, Settings, Plus, Ruler } from "lucide-react";
+import { 
+  Users, 
+  BookOpen, 
+  Settings, 
+  Plus, 
+  Ruler,
+  School,
+  Dumbbell,
+  ListChecks,
+  ClipboardList,
+  TrendingUp,
+  FileBarChart,
+} from "lucide-react";
 import { AnalyticsHighlights, type DrilldownType } from "./analytics-highlights";
 import { PerformanceComparisonPanel } from "./performance-comparison-panel";
 import { AlertsPanel } from "./alerts-panel";
@@ -37,6 +50,7 @@ interface ImportDialogState {
 
 export function InstructorDashboard() {
   const { session, isRestoring } = useSession();
+  const router = useRouter();
   const { showLoading, hideLoading } = useGlobalLoading();
   const [dashboardData, setDashboardData] = useState<InstructorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,6 +68,11 @@ export function InstructorDashboard() {
     type: null,
   });
   const [featurePreview, setFeaturePreview] = useState<FeaturePreviewContext | null>(null);
+
+  // Quick action handlers
+  const handleNavigateTo = (path: string) => {
+    router.push(path);
+  };
 
   const loadClassSnapshots = useCallback(
     async (classes: ClassSummary[]) => {

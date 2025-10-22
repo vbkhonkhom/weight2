@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { StudentAccessGuide } from "./student-access-guide";
 import {
   ArrowDown,
@@ -16,8 +18,12 @@ import {
   TrendingDown,
   Upload,
   Users,
+  Pencil,
+  Trash2,
+  UserPlus,
 } from "lucide-react";
 import { useSession } from "@/providers/session-provider";
+import { useGlobalLoading } from "@/providers/loading-provider";
 import { api } from "@/lib/api";
 import type { ClassStudent, PerformanceLevel } from "@/lib/types";
 
@@ -108,6 +114,7 @@ export function ClassDetailView({
   onImportStudents,
 }: ClassDetailViewProps) {
   const { session } = useSession();
+  const { showLoading, hideLoading } = useGlobalLoading();
   const [students, setStudents] = useState<ClassStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +129,19 @@ export function ClassDetailView({
     max: "",
   });
   const [showTopPerformers, setShowTopPerformers] = useState(false);
+
+  // Dialog states
+  const [editStudentDialog, setEditStudentDialog] = useState<{ open: boolean; student: ClassStudent | null }>({ open: false, student: null });
+  const [deleteStudentDialog, setDeleteStudentDialog] = useState<{ open: boolean; student: ClassStudent | null }>({ open: false, student: null });
+  const [addStudentDialog, setAddStudentDialog] = useState(false);
+  
+  // Form states for edit/add student
+  const [studentForm, setStudentForm] = useState({
+    fullName: "",
+    email: "",
+    gender: "male" as "male" | "female",
+    birthdate: "",
+  });
 
   /* ---------- โหลดรายชื่อนักเรียน ---------- */
   const loadClassStudents = useCallback(async () => {
@@ -149,6 +169,88 @@ export function ClassDetailView({
   useEffect(() => {
     void loadClassStudents();
   }, [loadClassStudents]);
+
+  /* ---------- Handle CRUD operations ---------- */
+  const handleEditStudent = (student: ClassStudent) => {
+    setStudentForm({
+      fullName: student.fullName,
+      email: student.email,
+      gender: student.gender,
+      birthdate: "", // ClassStudent doesn't have birthdate, will need to fetch from API
+    });
+    setEditStudentDialog({ open: true, student });
+  };
+
+  const handleDeleteStudent = (student: ClassStudent) => {
+    setDeleteStudentDialog({ open: true, student });
+  };
+
+  const handleAddStudent = () => {
+    setStudentForm({
+      fullName: "",
+      email: "",
+      gender: "male",
+      birthdate: "",
+    });
+    setAddStudentDialog(true);
+  };
+
+  const submitEditStudent = async () => {
+    if (!session?.token || !editStudentDialog.student) return;
+    
+    try {
+      showLoading();
+      // TODO: Implement updateStudent API
+      // await api.updateStudent(session.token, {
+      //   studentId: editStudentDialog.student.id,
+      //   ...studentForm,
+      // });
+      alert("ฟังก์ชันแก้ไขนักเรียนกำลังพัฒนา");
+      setEditStudentDialog({ open: false, student: null });
+      await loadClassStudents();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "ไม่สามารถแก้ไขข้อมูลนักเรียนได้");
+    } finally {
+      hideLoading();
+    }
+  };
+
+  const submitDeleteStudent = async () => {
+    if (!session?.token || !deleteStudentDialog.student) return;
+    
+    try {
+      showLoading();
+      // TODO: Implement deleteStudent API
+      // await api.deleteStudent(session.token, deleteStudentDialog.student.id);
+      alert("ฟังก์ชันลบนักเรียนกำลังพัฒนา");
+      setDeleteStudentDialog({ open: false, student: null });
+      await loadClassStudents();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "ไม่สามารถลบนักเรียนได้");
+    } finally {
+      hideLoading();
+    }
+  };
+
+  const submitAddStudent = async () => {
+    if (!session?.token) return;
+    
+    try {
+      showLoading();
+      // TODO: Implement addStudent API
+      // await api.addStudent(session.token, {
+      //   classId,
+      //   ...studentForm,
+      // });
+      alert("ฟังก์ชันเพิ่มนักเรียนกำลังพัฒนา");
+      setAddStudentDialog(false);
+      await loadClassStudents();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "ไม่สามารถเพิ่มนักเรียนได้");
+    } finally {
+      hideLoading();
+    }
+  };
 
   /* ---------- คำนวณสถิติห้อง ---------- */
   const classStats = useMemo<ClassStats>(() => {
@@ -431,6 +533,10 @@ export function ClassDetailView({
           <p className="text-subtle">จำนวนนักเรียน: {students.length} คน</p>
         </div>
         <div className="flex gap-2">
+          <Button onClick={handleAddStudent} variant="secondary">
+            <UserPlus className="mr-2 h-4 w-4" />
+            เพิ่มนักเรียน
+          </Button>
           {onImportStudents && (
             <Button onClick={() => onImportStudents(classId)}>
               <Upload className="mr-2 h-4 w-4" />
@@ -625,6 +731,7 @@ export function ClassDetailView({
                     />
                   </th>
                   <th scope="col" className="px-4 py-3 text-left">ระดับผลงาน</th>
+                  <th scope="col" className="px-4 py-3 text-center w-32">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -666,6 +773,27 @@ export function ClassDetailView({
                       <td className="px-4 py-3">
                         {getPerformanceBadge(s.performanceLevel)}
                       </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleEditStudent(s)}
+                            title="แก้ไขข้อมูล"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleDeleteStudent(s)}
+                            title="ลบนักเรียน"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -674,6 +802,133 @@ export function ClassDetailView({
           )}
         </CardContent>
       </Card>
+
+      {/* Edit Student Dialog */}
+      <Dialog open={editStudentDialog.open} onOpenChange={(open) => !open && setEditStudentDialog({ open: false, student: null })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>แก้ไขข้อมูลนักเรียน</DialogTitle>
+            <DialogDescription>แก้ไขข้อมูลนักเรียน {editStudentDialog.student?.fullName}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-fullName">ชื่อ-นามสกุล</Label>
+              <Input
+                id="edit-fullName"
+                value={studentForm.fullName}
+                onChange={(e) => setStudentForm({ ...studentForm, fullName: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-email">อีเมล</Label>
+              <Input
+                id="edit-email"
+                type="email"
+                value={studentForm.email}
+                onChange={(e) => setStudentForm({ ...studentForm, email: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-gender">เพศ</Label>
+              <Select
+                id="edit-gender"
+                value={studentForm.gender}
+                onChange={(e) => setStudentForm({ ...studentForm, gender: e.target.value as "male" | "female" })}
+              >
+                <option value="male">ชาย</option>
+                <option value="female">หญิง</option>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setEditStudentDialog({ open: false, student: null })}>
+              ยกเลิก
+            </Button>
+            <Button onClick={submitEditStudent}>
+              บันทึก
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Student Dialog */}
+      <Dialog open={deleteStudentDialog.open} onOpenChange={(open) => !open && setDeleteStudentDialog({ open: false, student: null })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>ยืนยันการลบนักเรียน</DialogTitle>
+            <DialogDescription>
+              คุณต้องการลบนักเรียน <strong>{deleteStudentDialog.student?.fullName}</strong> ใช่หรือไม่?
+              <br />
+              <span className="text-red-600">การกระทำนี้ไม่สามารถยกเลิกได้</span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteStudentDialog({ open: false, student: null })}>
+              ยกเลิก
+            </Button>
+            <Button variant="destructive" onClick={submitDeleteStudent}>
+              ลบนักเรียน
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Student Dialog */}
+      <Dialog open={addStudentDialog} onOpenChange={setAddStudentDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>เพิ่มนักเรียนใหม่</DialogTitle>
+            <DialogDescription>เพิ่มนักเรียนเข้าห้อง {className}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="add-fullName">ชื่อ-นามสกุล</Label>
+              <Input
+                id="add-fullName"
+                value={studentForm.fullName}
+                onChange={(e) => setStudentForm({ ...studentForm, fullName: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="add-email">อีเมล</Label>
+              <Input
+                id="add-email"
+                type="email"
+                value={studentForm.email}
+                onChange={(e) => setStudentForm({ ...studentForm, email: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="add-gender">เพศ</Label>
+              <Select
+                id="add-gender"
+                value={studentForm.gender}
+                onChange={(e) => setStudentForm({ ...studentForm, gender: e.target.value as "male" | "female" })}
+              >
+                <option value="male">ชาย</option>
+                <option value="female">หญิง</option>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="add-birthdate">วันเกิด</Label>
+              <Input
+                id="add-birthdate"
+                type="date"
+                value={studentForm.birthdate}
+                onChange={(e) => setStudentForm({ ...studentForm, birthdate: e.target.value })}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setAddStudentDialog(false)}>
+              ยกเลิก
+            </Button>
+            <Button onClick={submitAddStudent}>
+              เพิ่มนักเรียน
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

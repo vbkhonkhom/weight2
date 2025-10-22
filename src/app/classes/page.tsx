@@ -10,13 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
 import type { InstructorDashboardPayload } from "@/lib/types";
 import { useSession } from "@/providers/session-provider";
 import { ImportStudentsDialog, type ImportStudentsSummary } from "@/components/instructor/import-students-dialog";
 import { StudentAccessGuide } from "@/components/instructor/student-access-guide";
 import { ClassDetailView } from "@/components/instructor/class-detail-view";
-import { Clipboard, UsersRound, UploadCloud } from "lucide-react";
+import { Clipboard, UsersRound, UploadCloud, Trash2 } from "lucide-react";
 
 interface GuideState {
   classId: string;
@@ -42,6 +43,7 @@ export default function ClassesPage() {
   const [guideState, setGuideState] = useState<GuideState | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [selectedClass, setSelectedClass] = useState<SelectedClass | null>(null);
+  const [deleteClassDialog, setDeleteClassDialog] = useState<{ open: boolean; classId: string; className: string } | null>(null);
 
   useEffect(() => {
     if (!isRestoring && session?.user?.role !== "instructor") {
@@ -100,6 +102,32 @@ export default function ClassesPage() {
     } finally {
       hideLoading();
       setIsCreating(false);
+    }
+  };
+
+  const handleDeleteClass = (classId: string, className: string) => {
+    const hasStudents = classes.find(c => c.id === classId)?.studentCount ?? 0;
+    if (hasStudents > 0) {
+      setError("ไม่สามารถลบห้องเรียนที่มีนักเรียนอยู่ได้ กรุณาลบนักเรียนทั้งหมดก่อน");
+      return;
+    }
+    setDeleteClassDialog({ open: true, classId, className });
+  };
+
+  const submitDeleteClass = async () => {
+    if (!deleteClassDialog || !session?.token) return;
+    
+    try {
+      showLoading("กำลังลบห้องเรียน...");
+      // TODO: Implement deleteClass API
+      // await api.deleteClass(session.token, deleteClassDialog.classId);
+      alert("ฟังก์ชันลบห้องเรียนกำลังพัฒนา");
+      setDeleteClassDialog(null);
+      await mutate();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "ไม่สามารถลบห้องเรียนได้");
+    } finally {
+      hideLoading();
     }
   };
 
@@ -216,7 +244,7 @@ export default function ClassesPage() {
                 className="rounded-3xl border border-border bg-surface-strong p-6 shadow-sm transition hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="flex-1">
                     <h3 className="text-base font-semibold text-primary">
                       {klass.className}
                     </h3>
@@ -229,21 +257,32 @@ export default function ClassesPage() {
                       {copiedCode === klass.id ? "คัดลอกแล้ว" : `Class Code: ${klass.classCode}`}
                     </button>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setImportTarget({
-                        classId: klass.id,
-                        className: klass.className,
-                        classCode: klass.classCode,
-                      })
-                    }
-                    className="inline-flex items-center gap-2"
-                  >
-                    <UploadCloud className="h-4 w-4" />
-                    นำเข้ารายชื่อ
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setImportTarget({
+                          classId: klass.id,
+                          className: klass.className,
+                          classCode: klass.classCode,
+                        })
+                      }
+                      className="inline-flex items-center gap-2"
+                    >
+                      <UploadCloud className="h-4 w-4" />
+                      นำเข้า
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleDeleteClass(klass.id, klass.className)}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                      title="ลบห้องเรียน"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
                 <dl className="mt-4 space-y-2 text-sm text-muted">
                   <div className="flex justify-between">
@@ -272,6 +311,13 @@ export default function ClassesPage() {
                   >
                     แชร์ขั้นตอนให้นักเรียน
                   </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => handleViewClassDetails(klass)}
+                  >
+                    ดูรายละเอียด
+                  </Button>
                 </div>
               </div>
             ))}
@@ -280,6 +326,16 @@ export default function ClassesPage() {
       </div>
 
       {recentGuide}
+
+      {selectedClass && (
+        <ClassDetailView
+          classId={selectedClass.id}
+          className={selectedClass.className}
+          classCode={selectedClass.classCode}
+          onBack={() => setSelectedClass(null)}
+          onImportStudents={handleOpenImportDialog}
+        />
+      )}
 
       {importTarget && (
         <ImportStudentsDialog
@@ -302,6 +358,28 @@ export default function ClassesPage() {
           }}
         />
       )}
+
+      {/* Delete Class Dialog */}
+      <Dialog open={!!deleteClassDialog} onOpenChange={(open) => !open && setDeleteClassDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>ยืนยันการลบห้องเรียน</DialogTitle>
+            <DialogDescription>
+              คุณต้องการลบห้องเรียน <strong>{deleteClassDialog?.className}</strong> ใช่หรือไม่?
+              <br />
+              <span className="text-red-600">การกระทำนี้ไม่สามารถยกเลิกได้ และจะลบข้อมูลนักเรียนและผลการทดสอบทั้งหมดในห้องนี้</span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteClassDialog(null)}>
+              ยกเลิก
+            </Button>
+            <Button variant="destructive" onClick={submitDeleteClass}>
+              ลบห้องเรียน
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
