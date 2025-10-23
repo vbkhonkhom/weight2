@@ -14,6 +14,8 @@ import { useToast } from "@/providers/toast-provider";
 import { ResultTable } from "@/components/dashboard/result-table";
 import { EvaluationBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { HelpDialog } from "@/components/ui/help-dialog";
+import { StudentHelpContent } from "@/lib/help-content-student";
 import { api } from "@/lib/api";
 import { cn, formatNumber, formatTestName } from "@/lib/utils";
 import type { SessionPayload, StudentDashboardPayload, TestResult, TestType } from "@/lib/types";
@@ -428,7 +430,11 @@ function StudentDashboard({
         />
       )}
 
-      <div className="flex flex-wrap justify-start sm:justify-end">
+      <div className="flex flex-wrap gap-2 justify-start sm:justify-end">
+        <HelpDialog
+          title="คู่มือการใช้งาน - Dashboard"
+          content={StudentHelpContent.dashboard}
+        />
         <Button
           variant="ghost"
           size="sm"
