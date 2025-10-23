@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { HelpCircle, X } from "lucide-react";
+import { HelpCircle } from "lucide-react";
 
 interface HelpDialogProps {
   title: string;
@@ -17,45 +17,30 @@ export function HelpDialog({ title, content, triggerClassName }: HelpDialogProps
   return (
     <>
       <Button
-        variant="ghost"
+        variant="outline"
         size="sm"
         onClick={() => setIsOpen(true)}
         className={triggerClassName}
         aria-label="ดูคู่มือการใช้งาน"
       >
-        <HelpCircle className="h-5 w-5" />
+        <HelpCircle className="h-4 w-4" />
         <span className="ml-2">คู่มือ</span>
       </Button>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-gray-900 rounded-lg shadow-xl overflow-hidden">
-            {/* Header */}
-            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 border-b bg-white dark:bg-gray-900">
-              <div className="flex items-center gap-3">
-                <HelpCircle className="h-6 w-6 text-blue-600" />
-                <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                  {title}
-                </h2>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsOpen(false)}
-                className="hover:bg-gray-100 dark:hover:bg-gray-800"
-              >
-                <X className="h-5 w-5" />
-              </Button>
-            </div>
-
-            {/* Content */}
-            <div className="overflow-y-auto max-h-[calc(90vh-80px)] px-6 py-6">
-              <div className="prose prose-blue max-w-none dark:prose-invert">
-                {content}
-              </div>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <HelpCircle className="h-5 w-5 text-blue-500" />
+              {title}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="overflow-y-auto flex-1 pr-2">
+            <div className="prose prose-sm max-w-none dark:prose-invert">
+              {content}
             </div>
           </div>
-        </div>
+        </DialogContent>
       </Dialog>
     </>
   );
