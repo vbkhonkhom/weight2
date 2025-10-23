@@ -22,7 +22,6 @@ import {
 
 const BASE_URL = (process.env.NEXT_PUBLIC_GAS_BASE_URL ?? "").trim();
 const API_KEY = process.env.NEXT_PUBLIC_GAS_API_KEY ?? "";
-const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
 interface FetchArgs {
   action: string;
@@ -48,8 +47,8 @@ const withAction = (action: string) => {
 async function callApi<T>(args: FetchArgs): Promise<T> {
   const { action, method = "GET", body, token, query } = args;
 
-  if (USE_MOCKS || !BASE_URL) {
-    return mockCall<T>(args);
+  if (!BASE_URL) {
+    throw new Error("NEXT_PUBLIC_GAS_BASE_URL is not configured");
   }
 
   const params = withAction(action);
@@ -440,6 +439,72 @@ export const api = {
       method: "POST",
       token,
       body: { classId },
+    });
+  },
+
+  // Data Archive & Cleanup (เมื่อชีทเต็ม)
+  async archiveOldData(token: string, options?: {
+    beforeDate?: string; // วันที่ก่อนหน้านี้จะถูก archive
+    sheetNames?: string[]; // ชื่อชีทที่ต้องการ archive เช่น ["TestResults", "BodyMeasurements"]
+  }) {
+    return callApi<{ 
+      success: boolean; 
+      archivedCount: number;
+      archiveSheetName: string;
+      message: string;
+    }>({
+      action: "archiveOldData",
+      method: "POST",
+      token,
+      body: options || {},
+    });
+  },
+
+  async cleanupDuplicates(token: string, sheetName: string) {
+    return callApi<{ 
+      success: boolean; 
+      removedCount: number;
+      message: string;
+    }>({
+      action: "cleanupDuplicates",
+      method: "POST",
+      token,
+      body: { sheetName },
+    });
+  },
+
+  async getSheetStats(token: string) {
+    return callApi<{
+      sheets: Array<{
+        name: string;
+        rowCount: number;
+        columnCount: number;
+        cellCount: number;
+        percentFull: number;
+      }>;
+      totalCells: number;
+      maxCells: number;
+      warningThreshold: boolean; // true ถ้าใกล้เต็ม (>80%)
+    }>({
+      action: "getSheetStats",
+      token,
+    });
+  },
+
+  async deleteOldRecords(token: string, options: {
+    sheetName: string;
+    beforeDate: string; // ISO date string
+    keepLatestPerUser?: number; // เก็บผลล่าสุดต่อ user กี่รายการ
+  }) {
+    return callApi<{ 
+      success: boolean; 
+      deletedCount: number;
+      message: string;
+    }>({
+      action: "deleteOldRecords",
+      method: "POST",
+      token,
+      body: options,
     });
   },
 };

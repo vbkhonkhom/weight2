@@ -18,23 +18,35 @@ const INSTRUCTIONS = [
 export default function StrengthTestPage() {
   const router = useRouter();
   const { session, isRestoring } = useSession();
-  const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
   useEffect(() => {
     if (isRestoring) {
       return;
     }
-    if (!session?.user && !useMockData) {
+    if (!session?.user) {
       router.replace("/");
       return;
     }
-    if (!useMockData && session?.user?.role === "instructor") {
+    if (session?.user?.role === "instructor") {
       router.replace("/dashboard");
     }
-  }, [isRestoring, session?.user, session?.user?.role, useMockData, router]);
+  }, [isRestoring, session?.user, session?.user?.role, router]);
 
-  if (!useMockData && (!session?.user || session.user.role === "instructor")) {
+  if (!session?.user || session.user.role === "instructor") {
     return null;
+  }
+
+  if (isRestoring) {
+    return (
+      <AppShell title="ทดสอบกำลังกล้ามเนื้อ" description="">
+        <div className="flex min-h-[400px] items-center justify-center">
+          <div className="text-center">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+            <p className="mt-4 text-sm text-muted-foreground">กำลังโหลด...</p>
+          </div>
+        </div>
+      </AppShell>
+    );
   }
 
   return (

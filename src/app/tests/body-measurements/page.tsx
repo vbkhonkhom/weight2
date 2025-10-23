@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useToast } from "@/providers/toast-provider";
 import { ComparisonCard } from "@/components/body-measurements/comparison-card";
 import { api } from "@/lib/api";
 import { useSession } from "@/providers/session-provider";
@@ -46,7 +47,8 @@ import type {
   BodyMeasurementValueMap,
   TestResult,
 } from "@/lib/types";
-import { Lightbulb, Ruler, ClipboardCheck, Shield, ChevronDown } from "lucide-react";
+import { Lightbulb, Ruler, ClipboardCheck, Shield, ChevronDown, HelpCircle, Info } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // Form values จะเป็น string เพราะ input field ใช้ string
 type BodyMeasurementFormValues = {
@@ -136,16 +138,16 @@ interface FormCardProps {
 export default function BodyMeasurementsPage() {
   const router = useRouter();
   const { session, isRestoring } = useSession();
-  const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
   const isInstructor = session?.user?.role === "instructor";
-  const shouldBlockAccess = !useMockData && isInstructor;
-  const token = session?.token ?? (useMockData ? "mock-token" : undefined);
+  const shouldBlockAccess = isInstructor;
+  const token = session?.token;
+  const [helpDialogOpen, setHelpDialogOpen] = useState(false);
 
   useEffect(() => {
-    if (!isRestoring && !session?.user && !useMockData) {
+    if (!isRestoring && !session?.user) {
       router.replace("/");
     }
-  }, [isRestoring, session, useMockData, router]);
+  }, [isRestoring, session, router]);
 
   useEffect(() => {
     if (!isRestoring && shouldBlockAccess) {
@@ -332,7 +334,6 @@ export default function BodyMeasurementsPage() {
   console.log("Test results length:", testResults?.length || 0);
   console.log("Merged data:", mergedData);
   console.log("Initial values:", currentInitialValues);
-  console.log("Use mock data:", process.env.NEXT_PUBLIC_USE_MOCKS);
   console.log("Token exists:", !!token);
   console.log("=== End Debug ===");
 
@@ -346,6 +347,10 @@ export default function BodyMeasurementsPage() {
       description="กรอกค่าก่อนเรียนและหลังเรียนเพื่อเปรียบเทียบพัฒนาการของร่างกาย"
       actions={
         <div className="flex gap-3">
+          <Button variant="outline" onClick={() => setHelpDialogOpen(true)}>
+            <HelpCircle className="mr-2 h-4 w-4" />
+            คู่มือ
+          </Button>
           <Button variant="secondary" onClick={() => router.back()}>
             กลับ
           </Button>
@@ -360,7 +365,7 @@ export default function BodyMeasurementsPage() {
         />
       )}
 
-      {!token && !useMockData && !isRestoring && (
+      {!token && !isRestoring && (
         <Alert variant="warning" message="กรุณาเข้าสู่ระบบเพื่อบันทึกข้อมูล" />
       )}
 
@@ -475,7 +480,6 @@ export default function BodyMeasurementsPage() {
             <h3 className="font-bold mb-2">Debug Information:</h3>
             <div className="text-sm space-y-1">
               <div>Phase: {currentPhase}</div>
-              <div>Mock Mode: {process.env.NEXT_PUBLIC_USE_MOCKS}</div>
               <div>Token: {token ? "Available" : "Missing"}</div>
               <div>Test Results: {testResults ? `${testResults.length} items` : "None"}</div>
               <div>Current Data: {currentData ? "Available" : "None"}</div>
@@ -546,6 +550,121 @@ export default function BodyMeasurementsPage() {
           </>
         )}
       </section>
+
+      {/* Help Dialog */}
+      <Dialog open={helpDialogOpen} onOpenChange={setHelpDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Info className="h-5 w-5 text-blue-500" />
+              คู่มือการวัดสัดส่วนร่างกาย
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-6 text-sm">
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">📏 ตำแหน่งการวัดแต่ละส่วน</h3>
+              <div className="space-y-4 pl-4">
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 รอบคอ:</p>
+                  <p className="text-muted pl-4">วัดรอบคอบริเวณกลางคอ ไม่ตึงและไม่หย่อนเกินไป</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 หัวไหล่:</p>
+                  <p className="text-muted pl-4">วัดรอบจุดนูนสุดของกระดูกไหล่ ห่างจากคอประมาณ 2-3 นิ้ว</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 แขนท่อนบน:</p>
+                  <p className="text-muted pl-4">วัดรอบกล้ามเนื้อแขนใหญ่ที่สุด (biceps) โดยแขนผ่อนคลาย</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 ข้อมือ:</p>
+                  <p className="text-muted pl-4">วัดรอบข้อมือที่ตำแหน่งกระดูกนูน</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 รอบอก:</p>
+                  <p className="text-muted pl-4">ชาย: วัดรอบอกผ่านหัวนม | หญิง: วัดรอบอกตรงส่วนสูงสุด</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 หน้าท้อง:</p>
+                  <p className="text-muted pl-4">วัดรอบตรงสะดือ ขณะหายใจออกปกติ</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 รอบเอว:</p>
+                  <p className="text-muted pl-4">วัดรอบเอวส่วนที่เล็กที่สุด (เหนือสะดือ 2-3 นิ้ว)</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 รอบสะโพก:</p>
+                  <p className="text-muted pl-4">วัดรอบสะโพกส่วนที่ใหญ่ที่สุด</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 ต้นขา:</p>
+                  <p className="text-muted pl-4">วัดรอบต้นขาที่ตำแหน่งใต้ขาหนีบ 5-10 ซม.</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 น่อง:</p>
+                  <p className="text-muted pl-4">วัดรอบน่องที่ตำแหน่งกล้ามเนื้อนูนที่สุด</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">🔸 ข้อเท้า:</p>
+                  <p className="text-muted pl-4">วัดรอบข้อเท้าที่ตำแหน่งกระดูกนูน</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">✅ เคล็ดลับการวัดให้ถูกต้อง</h3>
+              <div className="space-y-2 pl-4">
+                <p>• <strong>ใช้สายวัดเดียวกัน</strong> และแนบกับผิวหนังโดยไม่ตึงเกินไป</p>
+                <p>• <strong>วัดในตำแหน่งเดิมทุกครั้ง</strong> (ใช้จุดอ้างอิง เช่น รอยไฝ หรือกระดูกนูน)</p>
+                <p>• <strong>วัดตอนเช้า</strong>หลังตื่นนอน ก่อนรับประทานอาหาร จะได้ค่าที่แม่นยำที่สุด</p>
+                <p>• <strong>ผ่อนคลายกล้ามเนื้อ</strong> อย่าเกร็งขณะวัด</p>
+                <p>• <strong>ยืนตรง</strong> ไม่หดท้อง แขนห้อยธรรมชาติ</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">📊 ข้อมูลสมรรถภาพ (BMI, แรงบีบมือ, ความยืดหยุ่น)</h3>
+              <div className="space-y-2 pl-4">
+                <p>• ระบบจะ <strong>โหลดข้อมูลอัตโนมัติ</strong> จากการทดสอบที่เคยทำไว้</p>
+                <p>• หากยังไม่มีข้อมูล สามารถไปทำการทดสอบในหน้า "บันทึกผล" ได้</p>
+                <p>• ข้อมูลจะแยกเป็น <strong>ก่อนเรียน</strong> และ <strong>หลังเรียน</strong></p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">🔄 การเปรียบเทียบผล</h3>
+              <div className="space-y-2 pl-4">
+                <p>• กรอกข้อมูล <strong>ก่อนเรียน</strong> และ <strong>หลังเรียน</strong> ครบทั้ง 2 ช่วง</p>
+                <p>• ระบบจะคำนวณและแสดง:</p>
+                <ul className="list-disc pl-6 space-y-1 text-muted">
+                  <li><strong className="text-green-600">เพิ่มขึ้น</strong> (กล้ามเนื้อเพิ่ม/พัฒนา)</li>
+                  <li><strong className="text-rose-600">ลดลง</strong> (ไขมันลด/ดีขึ้น)</li>
+                  <li><strong className="text-gray-600">คงที่</strong> (ไม่เปลี่ยนแปลง)</li>
+                </ul>
+                <p>• กดปุ่ม <strong>"ดูหน้าสรุปเปรียบเทียบ"</strong> เพื่อดูภาพรวมทั้งหมด</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">💾 การบันทึกข้อมูล</h3>
+              <div className="space-y-2 pl-4">
+                <p>• กรอกข้อมูลในช่องที่มี (ไม่จำเป็นต้องกรอกทุกช่อง)</p>
+                <p>• ข้อมูลจะถูกบันทึกแยกตามช่วง: <strong>ก่อน</strong> และ <strong>หลัง</strong></p>
+                <p>• สามารถแก้ไขข้อมูลได้ทุกเมื่อโดยกรอกใหม่และบันทึกอีกครั้ง</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">⚠️ ข้อควรระวัง</h3>
+              <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-lg space-y-2 text-amber-800 dark:text-amber-300">
+                <p>• ตัวเลขควรมีทศนิมมไม่เกิน 2 ตำแหน่ง (เช่น 85.50)</p>
+                <p>• บางส่วนมีทั้งซ้ายและขวา (แขน, ขา) ให้กรอกทั้ง 2 ข้าง</p>
+                <p>• หากวัดไม่ได้ ให้เว้นว่างไว้ อย่ากรอก 0</p>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
@@ -570,8 +689,7 @@ function BodyMeasurementFormCard({
     // เพิ่ม mode เพื่อให้ validation ทำงานทันทีเมื่อมีการเปลี่ยนแปลง
     mode: "onChange",
   });
-  const [success, setSuccess] = useState<string>();
-  const [error, setError] = useState<string>();
+  const toast = useToast();
   const [openSections, setOpenSections] = useState<Record<BodyMeasurementCategory, boolean>>({
     fitness: true,
     vital: false,
@@ -591,19 +709,12 @@ function BodyMeasurementFormCard({
   }, [initialValues, form]);
 
   const handleSubmit = async (values: BodyMeasurementFormValues) => {
-    setError(undefined);
-    setSuccess(undefined);
     try {
       const result = await onSubmit(values);
-      setSuccess("บันทึกข้อมูลเรียบร้อยแล้ว ฟอร์มได้รับการอัปเดตแล้ว");
-      
-      // ซ่อนข้อความสำเร็จหลังจาก 3 วินาที
-      setTimeout(() => {
-        setSuccess(undefined);
-      }, 3000);
+      toast.success("บันทึกข้อมูลเรียบร้อยแล้ว");
     } catch (err) {
       console.error(err);
-      setError(
+      toast.error(
         err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการบันทึกข้อมูล",
       );
     }
@@ -647,8 +758,6 @@ function BodyMeasurementFormCard({
         {isLocked && lockedReason && (
           <Alert variant="warning" message={lockedReason} />
         )}
-        {success && <Alert variant="info" message={success} />}
-        {error && <Alert variant="error" message={error} />}
 
         <div className="space-y-4">
           {GROUPED_FIELDS.map(({ category, title, fields }) => {

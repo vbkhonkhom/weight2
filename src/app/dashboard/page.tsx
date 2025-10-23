@@ -10,7 +10,7 @@ import { useGlobalLoading } from "@/providers/loading-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/providers/toast-provider";
 import { ResultTable } from "@/components/dashboard/result-table";
 import { EvaluationBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -20,19 +20,17 @@ import type { SessionPayload, StudentDashboardPayload, TestResult, TestType } fr
 import { differenceInDays, differenceInYears, format } from "date-fns";
 import { enhanceTestResultWithManualStandard } from "@/lib/manual-standards";
 import { th } from "date-fns/locale";
+import { Alert } from "@/components/ui/alert";
 
 export default function DashboardPage() {
   const router = useRouter();
   const { session, isRestoring } = useSession();
 
-  // allow mock mode for dev
-  const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
-
   useEffect(() => {
-    if (!isRestoring && !session?.user && !useMockData) {
+    if (!isRestoring && !session?.user) {
       router.replace("/");
     }
-  }, [isRestoring, session, useMockData, router]);
+  }, [isRestoring, session, router]);
 
   if (isRestoring) {
     return (
@@ -47,31 +45,19 @@ export default function DashboardPage() {
     );
   }
 
-  if (!session?.user && !useMockData) {
+  if (!session?.user) {
     return null;
   }
 
-  const mockUser = {
-    id: "mock-user-1",
-    role: "student" as const,
-    fullName: "Mock Student",
-    email: "student@example.com",
-    gender: "male" as const,
-    birthdate: "2000-01-01",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  const currentUser = session?.user || (useMockData ? mockUser : null);
   const dashboardTitle =
-    currentUser?.role === "instructor" ? "Dashboard อาจารย์" : "Dashboard นักเรียน";
+    session.user.role === "instructor" ? "Dashboard อาจารย์" : "Dashboard นักเรียน";
 
   return (
     <AppShell title={dashboardTitle}>
-      {currentUser?.role === "instructor" ? (
+      {session.user.role === "instructor" ? (
         <InstructorDashboard />
       ) : (
-        <StudentDashboard session={session} useMockData={useMockData} />
+        <StudentDashboard session={session} />
       )}
     </AppShell>
   );
@@ -179,15 +165,13 @@ function safeFormatDate(value?: string | null, fmt = "d MMM yyyy", fallback = "�
 
 function StudentDashboard({
   session,
-  useMockData,
 }: {
   session: SessionPayload | null;
-  useMockData: boolean;
 }) {
   const router = useRouter();
   const { showLoading, hideLoading } = useGlobalLoading();
 
-  const token = session?.token ?? (useMockData ? "mock-token" : undefined);
+  const token = session?.token;
 
   const { data, error, isLoading, mutate } = useSWR<StudentDashboardPayload>(
     token ? ["student-dashboard", token] : null,

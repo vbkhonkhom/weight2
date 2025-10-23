@@ -386,37 +386,28 @@ export function ImportStudentsDialog({
     const emails = validStudents.map((student) => resolveStudentEmail(student));
 
     try {
-      const useMockData =
-        process.env.NEXT_PUBLIC_USE_MOCKS === "true" || !session?.token;
       let importedCount = validStudents.length;
       let credentials: ImportStudentsSummary["credentials"] = [];
 
-      if (useMockData) {
-        credentials = validStudents.map((student) => ({
-          studentId: student.studentId,
-          email: resolveStudentEmail(student),
-          password: generateTempPassword(),
-        }));
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-      } else if (session?.token) {
-        const result = await api.importStudents(session.token, {
-          classId: classData.id,
-          students: validStudents,
-        });
-
-        if (!result.success) {
-          throw new Error("ไม่สามารถนำเข้านักเรียนได้");
-        }
-
-        if (typeof result.imported === "number") {
-          importedCount = result.imported;
-        }
-
-        if (Array.isArray(result.credentials)) {
-          credentials = result.credentials;
-        }
-      } else {
+      if (!session?.token) {
         throw new Error("ไม่พบโทเค็นสำหรับเรียกใช้งาน API");
+      }
+
+      const result = await api.importStudents(session.token, {
+        classId: classData.id,
+        students: validStudents,
+      });
+
+      if (!result.success) {
+        throw new Error("ไม่สามารถนำเข้านักเรียนได้");
+      }
+
+      if (typeof result.imported === "number") {
+        importedCount = result.imported;
+      }
+
+      if (Array.isArray(result.credentials)) {
+        credentials = result.credentials;
       }
 
       const summary: ImportStudentsSummary = {
@@ -475,9 +466,6 @@ export function ImportStudentsDialog({
   };
 
   const handleCreateRosterSheet = async () => {
-    const useMockData =
-      process.env.NEXT_PUBLIC_USE_MOCKS === "true" || !session?.token;
-
     try {
       setCreatingSheet(true);
       showLoading("กำลังสร้างไฟล์รวบรวมนักเรียน...");
@@ -485,15 +473,6 @@ export function ImportStudentsDialog({
       setLatestSheetName(null);
       setInfoMessage(null);
       setErrorMessage(null);
-
-      if (useMockData) {
-        const fakeUrl =
-          "https://docs.google.com/spreadsheets/d/mock-roster-template";
-        setLatestSheetUrl(fakeUrl);
-        setLatestSheetName("แบบฟอร์มรวบรวมนักศึกษา (Mock)");
-        setInfoMessage("สร้างไฟล์ตัวอย่างสำหรับรวบรวมนักเรียน (Mock) แล้ว");
-        return;
-      }
 
       if (!session?.token) {
         setErrorMessage("กรุณาเข้าระบบก่อนสร้างไฟล์ Google Sheet");

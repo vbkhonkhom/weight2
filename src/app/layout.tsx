@@ -4,6 +4,7 @@ import "./globals.css";
 import { SessionProvider } from "@/providers/session-provider";
 import { LoadingOverlayProvider } from "@/providers/loading-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
+import { ToastProvider } from "@/providers/toast-provider";
 import { cn } from "@/lib/utils";
 
 const geistSans = Geist({
@@ -45,9 +46,11 @@ export default function RootLayout({
         )}
       >
         <ThemeProvider>
-          <SessionProvider>
-            <LoadingOverlayProvider>{children}</LoadingOverlayProvider>
-          </SessionProvider>
+          <ToastProvider>
+            <SessionProvider>
+              <LoadingOverlayProvider>{children}</LoadingOverlayProvider>
+            </SessionProvider>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -7,11 +7,13 @@ import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/providers/toast-provider";
 import { useSession } from "@/providers/session-provider";
 import { api } from "@/lib/api";
 import type { StandardPayload, StandardRow, TestType } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -74,8 +76,6 @@ const CATEGORY_PRIORITY = [
   "ต้องปรับปรุง",
   "ควรปรับปรุง",
 ];
-
-const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
 type StandardsGroup = {
   key: string;
@@ -156,10 +156,12 @@ function genderLabel(gender: "male" | "female") {
 export default function StandardsPage() {
   const router = useRouter();
   const { session } = useSession();
+  const toast = useToast();
   const [selectedTestType, setSelectedTestType] = useState<"all" | TestType>("all");
   const canEdit = session?.user?.role === "instructor";
   const [editingGroup, setEditingGroup] = useState<StandardsGroup | null>(null);
   const [selectedStandardId, setSelectedStandardId] = useState<string | null>(null);
+  const [deleteConfirmGroup, setDeleteConfirmGroup] = useState<StandardsGroup | null>(null);
   const [formState, setFormState] = useState<{
     testType: TestType;
     gender: "male" | "female";
@@ -172,12 +174,13 @@ export default function StandardsPage() {
   }>();
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const swrKey = session?.token || useMockData ? ["standards", session?.token ?? "public"] : null;
+  const swrKey = session?.token ? ["standards", session.token] : null;
   const { data, isLoading, error, mutate } = useSWR(
     swrKey,
-    async ([, token]) => api.listStandards(token === "public" ? undefined : token),
-    { revalidateOnFocus: false },
+    async ([, token]) => api.listStandards(token),
+    { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
 
   const filteredStandards = useMemo(() => {
@@ -234,6 +237,31 @@ export default function StandardsPage() {
       minValue: row.minValue != null ? String(row.minValue) : "",
       maxValue: row.maxValue != null ? String(row.maxValue) : "",
     });
+  };
+
+  const handleDeleteGroup = async () => {
+    if (!deleteConfirmGroup || !session?.token) return;
+
+    setDeleting(true);
+    try {
+      // Delete all standards in this group
+      for (const row of deleteConfirmGroup.rows) {
+        await api.deleteStandard(session.token, row.id);
+      }
+
+      await mutate(
+        async () => api.listStandards(session.token),
+        { revalidate: false }
+      );
+
+      toast.success(`ลบเกณฑ์มาตรฐานสำเร็จ (${deleteConfirmGroup.rows.length} รายการ)`);
+      setDeleteConfirmGroup(null);
+    } catch (err) {
+      console.error("Error deleting standards:", err);
+      toast.error(err instanceof Error ? err.message : "ไม่สามารถลบเกณฑ์มาตรฐานได้");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -304,20 +332,30 @@ export default function StandardsPage() {
                     <p className="text-sm text-muted">{details.description}</p>
                   </div>
                   {canEdit && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-full"
-                      onClick={() => {
-                        const baseRow = group.rows[0];
-                        setEditingGroup(group);
-                        setSelectedStandardId(baseRow.id);
-                        loadRowIntoForm(group, baseRow);
-                        setDialogError(null);
-                      }}
-                    >
-                      แก้ไข
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="rounded-full"
+                        onClick={() => {
+                          const baseRow = group.rows[0];
+                          setEditingGroup(group);
+                          setSelectedStandardId(baseRow.id);
+                          loadRowIntoForm(group, baseRow);
+                          setDialogError(null);
+                        }}
+                      >
+                        แก้ไข
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="rounded-full text-red-500 hover:text-red-600"
+                        onClick={() => setDeleteConfirmGroup(group)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   )}
                 </div>
 
@@ -363,8 +401,7 @@ export default function StandardsPage() {
                 onSubmit={async (event) => {
                   event.preventDefault();
 
-                  const tokenForRequests =
-                    session?.token ?? (useMockData ? "mock-token" : undefined);
+                  const tokenForRequests = session?.token;
                   if (!tokenForRequests) {
                     setDialogError("ต้องเข้าสู่ระบบก่อนจึงจะปรับปรุงข้อมูลได้");
                     return;
@@ -448,13 +485,8 @@ export default function StandardsPage() {
                       await api.updateStandard(tokenForRequests, payload);
                     }
 
-                    const listToken =
-                      tokenForRequests === "mock-token" && !session?.token
-                        ? undefined
-                        : session?.token ?? tokenForRequests;
-
                     await mutate(
-                      async () => api.listStandards(listToken),
+                      async () => api.listStandards(tokenForRequests),
                       { revalidate: false },
                     );
                     setEditingGroup(null);
@@ -667,6 +699,52 @@ export default function StandardsPage() {
               </DialogFooter>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteConfirmGroup)}
+        onOpenChange={(open) => !open && setDeleteConfirmGroup(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>ยืนยันการลบเกณฑ์มาตรฐาน</DialogTitle>
+            <DialogDescription>
+              คุณต้องการลบเกณฑ์มาตรฐานทั้งหมดในกลุ่มนี้ใช่หรือไม่?
+              {deleteConfirmGroup && (
+                <div className="mt-2 text-sm">
+                  <strong>
+                    {TEST_TYPE_DETAILS[deleteConfirmGroup.testType].label} -{" "}
+                    {genderLabel(deleteConfirmGroup.gender)} (
+                    {deleteConfirmGroup.ageMin === deleteConfirmGroup.ageMax
+                      ? `${deleteConfirmGroup.ageMin} ปี`
+                      : `${deleteConfirmGroup.ageMin}-${deleteConfirmGroup.ageMax} ปี`}
+                    )
+                  </strong>
+                  <p className="mt-1 text-muted-foreground">
+                    จำนวน {deleteConfirmGroup.rows.length} รายการ
+                  </p>
+                </div>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteConfirmGroup(null)}
+              disabled={deleting}
+            >
+              ยกเลิก
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteGroup}
+              loading={deleting}
+            >
+              ลบ
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </AppShell>

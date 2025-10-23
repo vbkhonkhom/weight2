@@ -8,8 +8,8 @@ import { AppShell } from "@/components/layout/app-shell";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useToast } from "@/providers/toast-provider";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
 import type { InstructorDashboardPayload } from "@/lib/types";
@@ -36,7 +36,7 @@ export default function ClassesPage() {
   const router = useRouter();
   const { showLoading, hideLoading } = useGlobalLoading();
   const { session, isRestoring } = useSession();
-  const [error, setError] = useState<string>();
+  const toast = useToast();
   const [className, setClassName] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [importTarget, setImportTarget] = useState<GuideState | null>(null);
@@ -85,20 +85,20 @@ export default function ClassesPage() {
 
   const handleCreateClass = async () => {
     if (!className.trim()) {
-      setError("กรุณากรอกชื่อชั้นเรียน");
+      toast.warning("กรุณากรอกชื่อชั้นเรียน");
       return;
     }
 
     try {
-      setError(undefined);
       setIsCreating(true);
       showLoading("กำลังบันทึกข้อมูลชั้นเรียน...");
       await api.createClass(session.token, className.trim());
       setClassName("");
+      toast.success("สร้างชั้นเรียนสำเร็จ");
       await mutate();
     } catch (err) {
       console.error(err);
-      setError("ไม่สามารถสร้างชั้นเรียนใหม่ได้");
+      toast.error("ไม่สามารถสร้างชั้นเรียนใหม่ได้");
     } finally {
       hideLoading();
       setIsCreating(false);
@@ -108,7 +108,7 @@ export default function ClassesPage() {
   const handleDeleteClass = (classId: string, className: string) => {
     const hasStudents = classes.find(c => c.id === classId)?.studentCount ?? 0;
     if (hasStudents > 0) {
-      setError("ไม่สามารถลบห้องเรียนที่มีนักเรียนอยู่ได้ กรุณาลบนักเรียนทั้งหมดก่อน");
+      toast.error("ไม่สามารถลบห้องเรียนที่มีนักเรียนอยู่ได้ กรุณาลบนักเรียนทั้งหมดก่อน");
       return;
     }
     setDeleteClassDialog({ open: true, classId, className });
@@ -121,7 +121,7 @@ export default function ClassesPage() {
       showLoading("กำลังลบห้องเรียน...");
       // TODO: Implement deleteClass API
       // await api.deleteClass(session.token, deleteClassDialog.classId);
-      alert("ฟังก์ชันลบห้องเรียนกำลังพัฒนา");
+      toast.info("ฟังก์ชันลบห้องเรียนกำลังพัฒนา");
       setDeleteClassDialog(null);
       await mutate();
     } catch (err) {
@@ -186,7 +186,6 @@ export default function ClassesPage() {
             </Button>
           }
         />
-        {error && <Alert message={error} className="mb-4" />}
         <Input
           placeholder="ชื่อชั้นเรียน เช่น PE รุ่น 1/2568"
           value={className}

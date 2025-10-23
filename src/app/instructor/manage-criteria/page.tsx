@@ -4,7 +4,13 @@ import { useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -258,10 +264,12 @@ export default function ManageCriteriaPage() {
 
         {/* Add/Edit Dialog */}
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-            <h2 className="text-xl font-bold">
-              {editingCriteria ? "แก้ไขเกณฑ์" : "เพิ่มเกณฑ์"}
-            </h2>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>
+                {editingCriteria ? "แก้ไขเกณฑ์" : "เพิ่มเกณฑ์"}
+              </DialogTitle>
+            </DialogHeader>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -400,7 +408,7 @@ export default function ManageCriteriaPage() {
                 </div>
               </div>
 
-              <div className="flex gap-2 justify-end pt-4">
+              <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
@@ -411,9 +419,9 @@ export default function ManageCriteriaPage() {
                 <Button type="submit">
                   {editingCriteria ? "บันทึก" : "เพิ่ม"}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
-          </div>
+          </DialogContent>
         </Dialog>
 
         {/* Delete Confirmation Dialog */}
@@ -421,12 +429,14 @@ export default function ManageCriteriaPage() {
           open={deleteConfirmId !== null}
           onOpenChange={(open) => !open && setDeleteConfirmId(null)}
         >
-          <div className="p-6 space-y-4">
-            <h2 className="text-xl font-bold">ยืนยันการลบ</h2>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>ยืนยันการลบ</DialogTitle>
+            </DialogHeader>
             <p className="text-muted-foreground">
               คุณต้องการลบเกณฑ์นี้ใช่หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้
             </p>
-            <div className="flex gap-2 justify-end">
+            <DialogFooter>
               <Button variant="outline" onClick={() => setDeleteConfirmId(null)}>
                 ยกเลิก
               </Button>
@@ -436,8 +446,8 @@ export default function ManageCriteriaPage() {
               >
                 ลบ
               </Button>
-            </div>
-          </div>
+            </DialogFooter>
+          </DialogContent>
         </Dialog>
       </div>
     </AppShell>

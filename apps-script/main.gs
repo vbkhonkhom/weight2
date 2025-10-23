@@ -4370,3 +4370,644 @@ function deleteClass(payload) {
   }
   throw new Error("Class not found");
 }
+
+// ===============================================================
+// --- 🚀 RESET & SEED DATABASE - แบ่งเป็นพาร์ทย่อยๆ ---
+// ===============================================================
+
+/**
+ * 🎯 ฟังก์ชันหลัก: Reset ระบบและเพิ่มข้อมูลตัวอย่างทั้งหมด (รันครั้งเดียวจบ)
+ */
+function RESET_AND_SEED_ALL() {
+  Logger.log("🔄 Starting full database reset...");
+  
+  try {
+    STEP1_ClearAllData();
+    STEP2_InitializeHeaders();
+    STEP3_SeedUsers();
+    STEP4_SeedClasses();
+    STEP5_SeedTestResults();
+    STEP6_SeedBodyMeasurements();
+    STEP7_SeedSportTypes();
+    STEP8_SeedFitnessCriteria();
+    STEP9_SeedStandards();
+    
+    Logger.log("✅ All steps completed!");
+    
+    SpreadsheetApp.getUi().alert(
+      "✅ สำเร็จ!\n\n" +
+      "ระบบได้รีเซ็ตและเพิ่มข้อมูลตัวอย่างเรียบร้อยแล้ว\n\n" +
+      "� ข้อมูลเข้าสู่ระบบ:\n" +
+      "อาจารย์: admin@wth.ac.th / WTH456\n" +
+      "นักเรียน: student1@wth.ac.th / student123\n" +
+      "นักกีฬา: athlete1@wth.ac.th / athlete123"
+    );
+    
+  } catch (error) {
+    Logger.log(`❌ Error: ${error.message}`);
+    SpreadsheetApp.getUi().alert("❌ เกิดข้อผิดพลาด: " + error.message);
+    throw error;
+  }
+}
+
+/**
+ * 📝 STEP 1: ลบข้อมูลเก่าทั้งหมด (เก็บเฉพาะ header)
+ */
+function STEP1_ClearAllData() {
+  Logger.log("STEP 1: Clearing all data...");
+  clearAllSheets();
+  SpreadsheetApp.getUi().alert("✅ STEP 1 สำเร็จ: ลบข้อมูลเก่าทั้งหมดแล้ว");
+}
+
+/**
+ * 📝 STEP 2: สร้าง Headers ใหม่ทุกตาราง
+ */
+function STEP2_InitializeHeaders() {
+  Logger.log("STEP 2: Initializing headers...");
+  initializeSheetHeaders();
+  SpreadsheetApp.getUi().alert("✅ STEP 2 สำเร็จ: สร้าง Headers ทุกตารางแล้ว");
+}
+
+/**
+ * 📝 STEP 3: เพิ่มผู้ใช้ (อาจารย์ 1, นักเรียน 15, นักกีฬา 5)
+ */
+function STEP3_SeedUsers() {
+  Logger.log("STEP 3: Adding users...");
+  const users = seedUsers();
+  SpreadsheetApp.getUi().alert(
+    `✅ STEP 3 สำเร็จ: เพิ่มผู้ใช้แล้ว\n\n` +
+    `• อาจารย์: 1 คน\n` +
+    `• นักเรียน: ${users.students.length} คน\n` +
+    `• นักกีฬา: ${users.athletes.length} คน`
+  );
+}
+
+/**
+ * 📝 STEP 4: สร้างห้องเรียนและจัดนักเรียนเข้าห้อง
+ */
+function STEP4_SeedClasses() {
+  Logger.log("STEP 4: Creating classes...");
+  
+  // ดึงข้อมูล instructor และ students ที่สร้างไว้
+  const users = listUsers();
+  const instructor = users.find(u => u.role === "instructor");
+  const students = users.filter(u => u.role === "student");
+  
+  if (!instructor) throw new Error("ไม่พบอาจารย์ กรุณารัน STEP 3 ก่อน");
+  
+  const classes = seedClasses(instructor);
+  assignStudentsToClasses(students, classes);
+  
+  SpreadsheetApp.getUi().alert(
+    `✅ STEP 4 สำเร็จ: สร้างห้องเรียนแล้ว\n\n` +
+    `• จำนวนห้อง: ${classes.length} ห้อง\n` +
+    `• จัดนักเรียนเข้าห้องเรียบร้อย`
+  );
+}
+
+/**
+ * 📝 STEP 5: เพิ่มผลการทดสอบ (ก่อน-หลัง)
+ */
+function STEP5_SeedTestResults() {
+  Logger.log("STEP 5: Adding test results...");
+  
+  const users = listUsers();
+  const students = users.filter(u => u.role === "student");
+  const athletes = users.filter(u => u.role === "athlete");
+  
+  if (students.length === 0 && athletes.length === 0) {
+    throw new Error("ไม่พบนักเรียนหรือนักกีฬา กรุณารัน STEP 3 ก่อน");
+  }
+  
+  const count = seedTestResults(students, athletes);
+  
+  SpreadsheetApp.getUi().alert(
+    `✅ STEP 5 สำเร็จ: เพิ่มผลการทดสอบแล้ว\n\n` +
+    `• จำนวน: ${count} รายการ (ก่อน-หลัง)`
+  );
+}
+
+/**
+ * � STEP 6: เพิ่มข้อมูลสัดส่วนร่างกาย
+ */
+function STEP6_SeedBodyMeasurements() {
+  Logger.log("STEP 6: Adding body measurements...");
+  
+  const users = listUsers();
+  const students = users.filter(u => u.role === "student");
+  
+  if (students.length === 0) {
+    throw new Error("ไม่พบนักเรียน กรุณารัน STEP 3 ก่อน");
+  }
+  
+  const count = seedBodyMeasurements(students);
+  
+  SpreadsheetApp.getUi().alert(
+    `✅ STEP 6 สำเร็จ: เพิ่มข้อมูลสัดส่วนร่างกายแล้ว\n\n` +
+    `• จำนวน: ${count} รายการ (ก่อน-หลัง)`
+  );
+}
+
+/**
+ * 📝 STEP 7: เพิ่มประเภทกีฬา
+ */
+function STEP7_SeedSportTypes() {
+  Logger.log("STEP 7: Adding sport types...");
+  const count = seedSportTypes();
+  SpreadsheetApp.getUi().alert(
+    `✅ STEP 7 สำเร็จ: เพิ่มประเภทกีฬาแล้ว\n\n` +
+    `• จำนวน: ${count} ประเภท`
+  );
+}
+
+/**
+ * 📝 STEP 8: เพิ่มเกณฑ์การประเมินนักกีฬา
+ */
+function STEP8_SeedFitnessCriteria() {
+  Logger.log("STEP 8: Adding fitness criteria...");
+  const count = seedFitnessCriteria();
+  SpreadsheetApp.getUi().alert(
+    `✅ STEP 8 สำเร็จ: เพิ่มเกณฑ์การประเมินนักกีฬาแล้ว\n\n` +
+    `• จำนวน: ${count} เกณฑ์`
+  );
+}
+
+/**
+ * 📝 STEP 9: เพิ่มเกณฑ์มาตรฐาน
+ */
+function STEP9_SeedStandards() {
+  Logger.log("STEP 9: Adding standards...");
+  const count = seedStandards();
+  SpreadsheetApp.getUi().alert(
+    `✅ STEP 9 สำเร็จ: เพิ่มเกณฑ์มาตรฐานแล้ว\n\n` +
+    `• จำนวน: ${count} เกณฑ์\n\n` +
+    `🎉 เสร็จสมบูรณ์ทุก STEP แล้ว!`
+  );
+}
+
+/**
+ * ลบข้อมูลทั้งหมด (เก็บเฉพาะ header row)
+ */
+function clearAllSheets() {
+  const ss = getSpreadsheet();
+  const sheetNames = Object.values(SHEET_NAMES);
+  
+  sheetNames.forEach(sheetName => {
+    try {
+      const sheet = ss.getSheetByName(sheetName);
+      if (sheet) {
+        const lastRow = sheet.getLastRow();
+        if (lastRow > 1) {
+          sheet.deleteRows(2, lastRow - 1);
+        }
+        Logger.log(`✓ Cleared: ${sheetName}`);
+      }
+    } catch (error) {
+      Logger.log(`⚠ Error clearing ${sheetName}: ${error}`);
+    }
+  });
+}
+
+// ===============================================================
+// --- 🛠️ HELPER FUNCTIONS สำหรับ SEED DATA ---
+// ===============================================================
+
+/**
+ * สร้างผู้ใช้ตัวอย่าง
+ */
+function seedUsers() {
+  const now = new Date().toISOString();
+  
+  // อาจารย์
+  const instructor = {
+    id: generateId(),
+    role: "instructor",
+    full_name: "อาจารย์สมชาย ใจดี",
+    email: "admin@wth.ac.th",
+    password_hash: hashPassword("WTH456"),
+    gender: "male",
+    birthdate: "1985-05-15",
+    class_id: "",
+    sport_type: "",
+    position: "",
+    created_at: now,
+    updated_at: now,
+  };
+  appendRow(SHEET_NAMES.USERS, HEADERS.Users, instructor);
+  
+  // นักเรียน 15 คน
+  const students = [];
+  const firstNames = ["สมชาย", "สมหญิง", "วิชัย", "ประภา", "นฤมล", "ชัยวัฒน์", "อรุณ", "สุดา", "ปิยะ", "วัชระ", "มณี", "ศิริ", "บุญมี", "เกษม", "พิมพ์"];
+  const lastNames = ["ใจดี", "มานะ", "เรืองศรี", "สวัสดี", "รักษา", "พัฒนา", "ทองดี", "แสงจันทร์", "วิไล", "สุขใส", "งามดี", "เจริญ", "ปลอดภัย", "ร่มเย็น", "สุขสันต์"];
+  
+  for (let i = 0; i < 15; i++) {
+    const student = {
+      id: generateId(),
+      role: "student",
+      full_name: `${firstNames[i]} ${lastNames[i]}`,
+      email: `student${i + 1}@wth.ac.th`,
+      password_hash: hashPassword("student123"),
+      gender: i % 2 === 0 ? "male" : "female",
+      birthdate: `200${Math.floor(i / 3) + 3}-${String(Math.floor(Math.random() * 12) + 1).padStart(2, '0')}-${String(Math.floor(Math.random() * 28) + 1).padStart(2, '0')}`,
+      class_id: "",
+      sport_type: "",
+      position: "",
+      created_at: now,
+      updated_at: now,
+    };
+    appendRow(SHEET_NAMES.USERS, HEADERS.Users, student);
+    students.push(student);
+  }
+  
+  // นักกีฬา 5 คน
+  const athletes = [];
+  const sports = ["football", "basketball", "volleyball", "badminton", "tennis"];
+  const positions = {
+    football: ["striker", "midfielder", "defender"],
+    basketball: ["point_guard", "shooting_guard", "center"],
+    volleyball: ["setter", "outside_hitter", "libero"],
+    badminton: ["singles", "doubles"],
+    tennis: ["singles", "doubles"]
+  };
+  
+  for (let i = 0; i < 5; i++) {
+    const sport = sports[i];
+    const athlete = {
+      id: generateId(),
+      role: "athlete",
+      full_name: `นักกีฬา${firstNames[i]} ${lastNames[i]}`,
+      email: `athlete${i + 1}@wth.ac.th`,
+      password_hash: hashPassword("athlete123"),
+      gender: i % 2 === 0 ? "male" : "female",
+      birthdate: `200${2 + i}-${String(Math.floor(Math.random() * 12) + 1).padStart(2, '0')}-${String(Math.floor(Math.random() * 28) + 1).padStart(2, '0')}`,
+      class_id: "",
+      sport_type: sport,
+      position: positions[sport][Math.floor(Math.random() * positions[sport].length)],
+      created_at: now,
+      updated_at: now,
+    };
+    appendRow(SHEET_NAMES.USERS, HEADERS.Users, athlete);
+    athletes.push(athlete);
+  }
+  
+  return { instructor, students, athletes };
+}
+
+/**
+ * สร้างห้องเรียนตัวอย่าง
+ */
+function seedClasses(instructor) {
+  const now = new Date().toISOString();
+  const classes = [];
+  
+  const classNames = ["PE รุ่น 1/2568", "PE รุ่น 2/2568", "PE รุ่น 3/2568"];
+  const classCodes = ["PE101", "PE102", "PE103"];
+  
+  for (let i = 0; i < 3; i++) {
+    const classData = {
+      id: generateId(),
+      instructor_id: instructor.id,
+      class_name: classNames[i],
+      class_code: classCodes[i],
+      created_at: now,
+    };
+    appendRow(SHEET_NAMES.CLASSES, HEADERS.Classes, classData);
+    classes.push(classData);
+  }
+  
+  return classes;
+}
+
+/**
+ * กำหนดนักเรียนเข้าห้อง
+ */
+function assignStudentsToClasses(students, classes) {
+  const ss = getSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.USERS);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const classIdIndex = headers.indexOf("class_id");
+  
+  students.forEach((student, index) => {
+    const classId = classes[index % classes.length].id;
+    
+    // อัปเดตใน sheet
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][headers.indexOf("id")] === student.id) {
+        sheet.getRange(i + 1, classIdIndex + 1).setValue(classId);
+        break;
+      }
+    }
+  });
+}
+
+/**
+ * สร้างผลการทดสอบตัวอย่าง
+ */
+function seedTestResults(students, athletes) {
+  const now = new Date().toISOString();
+  let count = 0;
+  const testTypes = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
+  const evaluations = ["ดีมาก", "ดี", "ปานกลาง", "ควรปรับปรุง"];
+  
+  const allUsers = students.concat(athletes);
+  
+  allUsers.forEach(user => {
+    testTypes.forEach(testType => {
+      // ก่อน
+      const beforeValue = getRandomTestValue(testType, false);
+      const beforeResult = {
+        id: generateId(),
+        user_id: user.id,
+        user_full_name: user.full_name,
+        test_type: testType,
+        recorded_at: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(), // 60 วันก่อน
+        value: beforeValue,
+        derived_value: calculateDerivedValue(testType, beforeValue, user.gender),
+        evaluation: evaluations[Math.floor(Math.random() * evaluations.length)],
+        notes: "ทดสอบก่อนเข้าเรียน",
+      };
+      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, beforeResult);
+      count++;
+      
+      // หลัง (ปรับปรุงขึ้น)
+      const afterValue = getRandomTestValue(testType, true);
+      const afterResult = {
+        id: generateId(),
+        user_id: user.id,
+        user_full_name: user.full_name,
+        test_type: testType,
+        recorded_at: now,
+        value: afterValue,
+        derived_value: calculateDerivedValue(testType, afterValue, user.gender),
+        evaluation: evaluations[Math.floor(Math.random() * 2)], // ดีขึ้น
+        notes: "ทดสอบหลังเรียน",
+      };
+      appendRow(SHEET_NAMES.TEST_RESULTS, HEADERS.TestResults, afterResult);
+      count++;
+    });
+  });
+  
+  return count;
+}
+
+/**
+ * สร้างข้อมูลสัดส่วนร่างกาย
+ */
+function seedBodyMeasurements(students) {
+  const now = new Date().toISOString();
+  let count = 0;
+  
+  students.forEach(student => {
+    // ก่อน
+    const beforeMeasurement = {
+      id: generateId(),
+      user_id: student.id,
+      user_full_name: student.full_name,
+      phase: "before",
+      recorded_at: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+      muscular_strength: Math.floor(Math.random() * 20) + 20,
+      muscular_endurance: Math.floor(Math.random() * 10) + 15,
+      flexibility: Math.floor(Math.random() * 15) + 10,
+      bmi: (Math.random() * 5 + 20).toFixed(1),
+      cardio_respiratory_endurance: Math.floor(Math.random() * 50) + 100,
+      weight: Math.floor(Math.random() * 20) + 50,
+      height: Math.floor(Math.random() * 20) + 160,
+      pulse: Math.floor(Math.random() * 20) + 70,
+      neck: Math.floor(Math.random() * 5) + 32,
+      shoulder_left: Math.floor(Math.random() * 10) + 40,
+      shoulder_right: Math.floor(Math.random() * 10) + 40,
+      upper_arm_left: Math.floor(Math.random() * 8) + 25,
+      upper_arm_right: Math.floor(Math.random() * 8) + 25,
+      wrist_left: Math.floor(Math.random() * 3) + 15,
+      wrist_right: Math.floor(Math.random() * 3) + 15,
+      chest: Math.floor(Math.random() * 15) + 80,
+      abdomen: Math.floor(Math.random() * 15) + 75,
+      waist: Math.floor(Math.random() * 15) + 70,
+      hip: Math.floor(Math.random() * 15) + 85,
+      thigh_left: Math.floor(Math.random() * 10) + 50,
+      thigh_right: Math.floor(Math.random() * 10) + 50,
+      calf_left: Math.floor(Math.random() * 8) + 32,
+      calf_right: Math.floor(Math.random() * 8) + 32,
+      ankle_left: Math.floor(Math.random() * 3) + 20,
+      ankle_right: Math.floor(Math.random() * 3) + 20,
+      notes: "การวัดก่อนเข้าเรียน",
+    };
+    appendRow(SHEET_NAMES.BODY_MEASUREMENTS, HEADERS.BodyMeasurements, beforeMeasurement);
+    count++;
+    
+    // หลัง (ปรับปรุง)
+    const afterMeasurement = {
+      id: generateId(),
+      user_id: student.id,
+      user_full_name: student.full_name,
+      phase: "after",
+      recorded_at: now,
+      muscular_strength: beforeMeasurement.muscular_strength + Math.floor(Math.random() * 10) + 5,
+      muscular_endurance: beforeMeasurement.muscular_endurance + Math.floor(Math.random() * 5) + 3,
+      flexibility: beforeMeasurement.flexibility + Math.floor(Math.random() * 8) + 3,
+      bmi: (parseFloat(beforeMeasurement.bmi) - Math.random() * 2).toFixed(1),
+      cardio_respiratory_endurance: beforeMeasurement.cardio_respiratory_endurance + Math.floor(Math.random() * 30) + 10,
+      weight: beforeMeasurement.weight - Math.floor(Math.random() * 3),
+      height: beforeMeasurement.height,
+      pulse: beforeMeasurement.pulse - Math.floor(Math.random() * 5),
+      neck: beforeMeasurement.neck,
+      shoulder_left: beforeMeasurement.shoulder_left + Math.floor(Math.random() * 3),
+      shoulder_right: beforeMeasurement.shoulder_right + Math.floor(Math.random() * 3),
+      upper_arm_left: beforeMeasurement.upper_arm_left + Math.floor(Math.random() * 3),
+      upper_arm_right: beforeMeasurement.upper_arm_right + Math.floor(Math.random() * 3),
+      wrist_left: beforeMeasurement.wrist_left,
+      wrist_right: beforeMeasurement.wrist_right,
+      chest: beforeMeasurement.chest + Math.floor(Math.random() * 5),
+      abdomen: beforeMeasurement.abdomen - Math.floor(Math.random() * 5),
+      waist: beforeMeasurement.waist - Math.floor(Math.random() * 5),
+      hip: beforeMeasurement.hip,
+      thigh_left: beforeMeasurement.thigh_left + Math.floor(Math.random() * 3),
+      thigh_right: beforeMeasurement.thigh_right + Math.floor(Math.random() * 3),
+      calf_left: beforeMeasurement.calf_left + Math.floor(Math.random() * 2),
+      calf_right: beforeMeasurement.calf_right + Math.floor(Math.random() * 2),
+      ankle_left: beforeMeasurement.ankle_left,
+      ankle_right: beforeMeasurement.ankle_right,
+      notes: "การวัดหลังเรียน",
+    };
+    appendRow(SHEET_NAMES.BODY_MEASUREMENTS, HEADERS.BodyMeasurements, afterMeasurement);
+    count++;
+  });
+  
+  return count;
+}
+
+/**
+ * สร้างประเภทกีฬา
+ */
+function seedSportTypes() {
+  const now = new Date().toISOString();
+  const sportTypes = [
+    { name: "ฟุตบอล", positions: ["ผู้รักษาประตู", "กองหลัง", "กองกลาง", "กองหน้า"] },
+    { name: "บาสเกตบอล", positions: ["พอยต์การ์ด", "ชูตติ้งการ์ด", "สมอลฟอร์เวิร์ด", "พาวเวอร์ฟอร์เวิร์ด", "เซ็นเตอร์"] },
+    { name: "วอลเลย์บอล", positions: ["เซ็ตเตอร์", "เอาท์ไซด์ฮิตเตอร์", "มิดเดิลบล็อกเกอร์", "ออปโปสิต", "ลิเบโร่"] },
+    { name: "แบดมินตัน", positions: ["เดี่ยว", "คู่"] },
+    { name: "เทนนิส", positions: ["เดี่ยว", "คู่"] },
+  ];
+  
+  sportTypes.forEach(sport => {
+    const sportData = {
+      id: generateId(),
+      name: sport.name,
+      positions: JSON.stringify(sport.positions),
+      created_at: now,
+    };
+    appendRow(SHEET_NAMES.SPORT_TYPES, HEADERS.SportTypes, sportData);
+  });
+  
+  return sportTypes.length;
+}
+
+/**
+ * สร้างเกณฑ์การประเมินสำหรับนักกีฬา
+ */
+function seedFitnessCriteria() {
+  const now = new Date().toISOString();
+  let count = 0;
+  
+  const sports = ["ฟุตบอล", "บาสเกตบอล", "วอลเลย์บอล", "แบดมินตัน", "เทนนิส"];
+  const testTypes = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
+  const genders = ["male", "female"];
+  const ageRanges = [
+    { min: 18, max: 24 },
+    { min: 25, max: 34 },
+    { min: 35, max: 44 }
+  ];
+  
+  sports.forEach(sport => {
+    testTypes.forEach(testType => {
+      genders.forEach(gender => {
+        ageRanges.forEach(ageRange => {
+          const criterion = {
+            id: generateId(),
+            sport_type: sport,
+            gender: gender,
+            age_min: ageRange.min,
+            age_max: ageRange.max,
+            test_type: testType,
+            excellent: gender === "male" ? 32 : 28,
+            good: gender === "male" ? 26 : 23,
+            fair: gender === "male" ? 20 : 18,
+            poor: gender === "male" ? 15 : 13,
+            unit: getTestUnit(testType),
+            created_at: now,
+          };
+          appendRow(SHEET_NAMES.FITNESS_CRITERIA, HEADERS.FitnessCriteria, criterion);
+          count++;
+        });
+      });
+    });
+  });
+  
+  return count;
+}
+
+/**
+ * สร้างเกณฑ์มาตรฐานทั่วไป
+ */
+function seedStandards() {
+  const now = new Date().toISOString();
+  let count = 0;
+  
+  const testTypes = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
+  const genders = ["male", "female"];
+  const ageRanges = [
+    { min: 18, max: 24 },
+    { min: 25, max: 34 },
+    { min: 35, max: 44 },
+    { min: 45, max: 54 },
+    { min: 55, max: 64 }
+  ];
+  const categories = ["ดีมาก", "ดี", "ปานกลาง", "ควรปรับปรุง"];
+  
+  testTypes.forEach(testType => {
+    genders.forEach(gender => {
+      ageRanges.forEach(ageRange => {
+        categories.forEach((category, idx) => {
+          let minValue, maxValue;
+          
+          if (testType === "bmi") {
+            // BMI ควรอยู่ในช่วง 18.5-24.9
+            minValue = 18.5 + (idx * 2);
+            maxValue = minValue + 2;
+          } else {
+            // ค่าที่มากกว่าคือดีกว่า
+            const baseValue = gender === "male" ? 30 : 25;
+            minValue = baseValue - (idx * 5);
+            maxValue = baseValue - ((idx - 1) * 5);
+          }
+          
+          const standard = {
+            id: generateId(),
+            test_type: testType,
+            gender: gender,
+            age_min: ageRange.min,
+            age_max: ageRange.max,
+            category: category,
+            min_value: minValue,
+            max_value: maxValue,
+            comparison: "range",
+          };
+          appendRow(SHEET_NAMES.STANDARDS, HEADERS.Standards, standard);
+          count++;
+        });
+      });
+    });
+  });
+  
+  return count;
+}
+
+/**
+ * Helper: สุ่มค่าการทดสอบ
+ */
+function getRandomTestValue(testType, isAfter) {
+  const baseValues = {
+    bmi: { min: 18.5, max: 26 },
+    sit_and_reach: { min: 10, max: 30 },
+    hand_grip: { min: 20, max: 45 },
+    chair_stand: { min: 15, max: 35 },
+    step_up: { min: 40, max: 80 },
+  };
+  
+  const range = baseValues[testType] || { min: 10, max: 50 };
+  let value = Math.random() * (range.max - range.min) + range.min;
+  
+  // ถ้าเป็นหลัง ให้ดีขึ้น
+  if (isAfter) {
+    if (testType === "bmi") {
+      value = Math.max(value - (Math.random() * 2 + 1), 18.5); // ลดลง
+    } else {
+      value = value + (Math.random() * 8 + 3); // เพิ่มขึ้น
+    }
+  }
+  
+  return parseFloat(value.toFixed(2));
+}
+
+/**
+ * Helper: คำนวณค่าที่ได้จากการทดสอบ
+ */
+function calculateDerivedValue(testType, value, gender) {
+  return parseFloat(value);
+}
+
+/**
+ * Helper: ดึง unit ของการทดสอบ
+ */
+function getTestUnit(testType) {
+  const units = {
+    bmi: "kg/m²",
+    sit_and_reach: "cm",
+    hand_grip: "kg",
+    chair_stand: "times",
+    step_up: "times",
+  };
+  return units[testType] || "";
+}
+

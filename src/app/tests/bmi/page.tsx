@@ -20,8 +20,7 @@ interface TestFormData {
 export default function BMITestPage() {
   const router = useRouter();
   const { session, isRestoring } = useSession();
-  const useMockData = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
-  const token = session?.token ?? (useMockData ? "mock-token" : undefined);
+  const token = session?.token;
   const [formData, setFormData] = useState<TestFormData>({
     weight: 0,
     height: 0,
@@ -39,8 +38,21 @@ export default function BMITestPage() {
     }
   }, [isRestoring, session?.user?.role, router]);
 
-  if (!useMockData && session?.user?.role === "instructor") {
+  if (session?.user?.role === "instructor") {
     return null;
+  }
+
+  if (isRestoring) {
+    return (
+      <AppShell title="ทดสอบ BMI" description="">
+        <div className="flex min-h-[400px] items-center justify-center">
+          <div className="text-center">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+            <p className="mt-4 text-sm text-muted-foreground">กำลังโหลด...</p>
+          </div>
+        </div>
+      </AppShell>
+    );
   }
 
   const calculateBMI = () => {

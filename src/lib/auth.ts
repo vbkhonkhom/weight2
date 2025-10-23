@@ -7,10 +7,6 @@ export function loadSession(): SessionPayload | null {
     const raw = window.localStorage.getItem(STORAGE_KEYS.SESSION);
     if (!raw) return null;
     const session = JSON.parse(raw) as SessionPayload;
-    if (session?.user?.role === "instructor") {
-      window.localStorage.removeItem(STORAGE_KEYS.SESSION);
-      return null;
-    }
     return session;
   } catch (error) {
     console.warn("Unable to parse stored session", error);
@@ -20,10 +16,6 @@ export function loadSession(): SessionPayload | null {
 
 export function saveSession(session: SessionPayload) {
   if (typeof window === "undefined") return;
-  if (session.user.role === "instructor") {
-    window.localStorage.removeItem(STORAGE_KEYS.SESSION);
-    return;
-  }
   window.localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(session));
 }
 

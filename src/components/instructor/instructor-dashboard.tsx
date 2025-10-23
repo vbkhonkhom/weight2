@@ -33,6 +33,7 @@ import {
 } from "./feature-preview-dialog";
 import { useSession } from "@/providers/session-provider";
 import { useGlobalLoading } from "@/providers/loading-provider";
+import { useToast } from "@/providers/toast-provider";
 import { api } from "@/lib/api";
 import {
   buildClassSnapshot,
@@ -52,9 +53,9 @@ export function InstructorDashboard() {
   const { session, isRestoring } = useSession();
   const router = useRouter();
   const { showLoading, hideLoading } = useGlobalLoading();
+  const toast = useToast();
   const [dashboardData, setDashboardData] = useState<InstructorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [selectedClass, setSelectedClass] = useState<{ id: string; name: string; code: string } | null>(null);
   const [showStandards, setShowStandards] = useState(false);
@@ -119,27 +120,26 @@ export function InstructorDashboard() {
       setStudentLookup({});
       setClassSnapshots([]);
       setAnalytics(null);
-      setError("กรุณาเข้าสู่ระบบเพื่อดูแดชบอร์ดของครู");
+      toast.error("กรุณาเข้าสู่ระบบเพื่อดูแดชบอร์ดของครู");
       setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
-      setError(null);
       const data = await api.getInstructorDashboard(session.token);
       setDashboardData(data);
       setLoading(false);
       await loadClassSnapshots(data.classes);
     } catch (err) {
       const message = err instanceof Error ? err.message : "ไม่สามารถโหลดแดชบอร์ดได้";
-      setError(message);
+      toast.error(message);
       setDashboardData(null);
       setClassSnapshots([]);
       setAnalytics(null);
       setLoading(false);
     }
-  }, [session?.token, loadClassSnapshots]);
+  }, [session?.token, loadClassSnapshots, toast]);
 
   useEffect(() => {
     if (!isRestoring) {
@@ -279,10 +279,6 @@ export function InstructorDashboard() {
           </Button>
         </div>
       </div>
-
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
-      )}
 
       <AnalyticsHighlights
         analytics={analytics}

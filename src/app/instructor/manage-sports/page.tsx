@@ -4,7 +4,13 @@ import { useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useForm } from "react-hook-form";
@@ -158,10 +164,12 @@ export default function ManageSportsPage() {
         </div>
         {/* Add/Edit Dialog */}
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <div className="p-6 space-y-4">
-            <h2 className="text-xl font-bold">
-              {editingSport ? "แก้ไขประเภทกีฬา" : "เพิ่มประเภทกีฬา"}
-            </h2>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {editingSport ? "แก้ไขประเภทกีฬา" : "เพิ่มประเภทกีฬา"}
+              </DialogTitle>
+            </DialogHeader>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="name">ชื่อกีฬา</Label>
@@ -196,7 +204,7 @@ export default function ManageSportsPage() {
                 </p>
               </div>
 
-              <div className="flex gap-2 justify-end">
+              <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
@@ -207,9 +215,9 @@ export default function ManageSportsPage() {
                 <Button type="submit">
                   {editingSport ? "บันทึก" : "เพิ่ม"}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
-          </div>
+          </DialogContent>
         </Dialog>
 
         {/* Delete Confirmation Dialog */}
@@ -217,13 +225,15 @@ export default function ManageSportsPage() {
           open={deleteConfirmId !== null}
           onOpenChange={(open) => !open && setDeleteConfirmId(null)}
         >
-          <div className="p-6 space-y-4">
-            <h2 className="text-xl font-bold">ยืนยันการลบ</h2>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>ยืนยันการลบ</DialogTitle>
+            </DialogHeader>
             <p className="text-muted-foreground">
               คุณต้องการลบประเภทกีฬานี้ใช่หรือไม่?
               การดำเนินการนี้ไม่สามารถย้อนกลับได้
             </p>
-            <div className="flex gap-2 justify-end">
+            <DialogFooter>
               <Button variant="outline" onClick={() => setDeleteConfirmId(null)}>
                 ยกเลิก
               </Button>
@@ -233,8 +243,8 @@ export default function ManageSportsPage() {
               >
                 ลบ
               </Button>
-            </div>
-          </div>
+            </DialogFooter>
+          </DialogContent>
         </Dialog>
       </div>
     </AppShell>

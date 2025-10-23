@@ -21,9 +21,12 @@ import {
   Pencil,
   Trash2,
   UserPlus,
+  HelpCircle,
+  Info,
 } from "lucide-react";
 import { useSession } from "@/providers/session-provider";
 import { useGlobalLoading } from "@/providers/loading-provider";
+import { useToast } from "@/providers/toast-provider";
 import { api } from "@/lib/api";
 import type { ClassStudent, PerformanceLevel } from "@/lib/types";
 
@@ -115,9 +118,9 @@ export function ClassDetailView({
 }: ClassDetailViewProps) {
   const { session } = useSession();
   const { showLoading, hideLoading } = useGlobalLoading();
+  const toast = useToast();
   const [students, setStudents] = useState<ClassStudent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   // ตัวกรอง/การเรียง
   const [searchTerm, setSearchTerm] = useState("");
@@ -134,6 +137,7 @@ export function ClassDetailView({
   const [editStudentDialog, setEditStudentDialog] = useState<{ open: boolean; student: ClassStudent | null }>({ open: false, student: null });
   const [deleteStudentDialog, setDeleteStudentDialog] = useState<{ open: boolean; student: ClassStudent | null }>({ open: false, student: null });
   const [addStudentDialog, setAddStudentDialog] = useState(false);
+  const [helpDialogOpen, setHelpDialogOpen] = useState(false);
   
   // Form states for edit/add student
   const [studentForm, setStudentForm] = useState({
@@ -147,24 +151,23 @@ export function ClassDetailView({
   const loadClassStudents = useCallback(async () => {
     if (!session?.token) {
       setStudents([]);
-      setError("กรุณาเข้าสู่ระบบเพื่อดูข้อมูลนักเรียน");
+      toast.error("กรุณาเข้าสู่ระบบเพื่อดูข้อมูลนักเรียน");
       setLoading(false);
       return;
     }
     try {
       setLoading(true);
-      setError(null);
       const response = await api.getClassStudents(session.token, classId);
       setStudents(response.students);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "ไม่สามารถโหลดข้อมูลนักเรียนได้";
-      setError(message);
+      toast.error(message);
       setStudents([]);
     } finally {
       setLoading(false);
     }
-  }, [session?.token, classId]);
+  }, [session?.token, classId, toast]);
 
   useEffect(() => {
     void loadClassStudents();
@@ -205,11 +208,11 @@ export function ClassDetailView({
       //   studentId: editStudentDialog.student.id,
       //   ...studentForm,
       // });
-      alert("ฟังก์ชันแก้ไขนักเรียนกำลังพัฒนา");
+      toast.info("ฟังก์ชันแก้ไขนักเรียนกำลังพัฒนา");
       setEditStudentDialog({ open: false, student: null });
       await loadClassStudents();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "ไม่สามารถแก้ไขข้อมูลนักเรียนได้");
+      toast.error(err instanceof Error ? err.message : "ไม่สามารถแก้ไขข้อมูลนักเรียนได้");
     } finally {
       hideLoading();
     }
@@ -222,11 +225,11 @@ export function ClassDetailView({
       showLoading();
       // TODO: Implement deleteStudent API
       // await api.deleteStudent(session.token, deleteStudentDialog.student.id);
-      alert("ฟังก์ชันลบนักเรียนกำลังพัฒนา");
+      toast.info("ฟังก์ชันลบนักเรียนกำลังพัฒนา");
       setDeleteStudentDialog({ open: false, student: null });
       await loadClassStudents();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "ไม่สามารถลบนักเรียนได้");
+      toast.error(err instanceof Error ? err.message : "ไม่สามารถลบนักเรียนได้");
     } finally {
       hideLoading();
     }
@@ -242,11 +245,11 @@ export function ClassDetailView({
       //   classId,
       //   ...studentForm,
       // });
-      alert("ฟังก์ชันเพิ่มนักเรียนกำลังพัฒนา");
+      toast.info("ฟังก์ชันเพิ่มนักเรียนกำลังพัฒนา");
       setAddStudentDialog(false);
       await loadClassStudents();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "ไม่สามารถเพิ่มนักเรียนได้");
+      toast.error(err instanceof Error ? err.message : "ไม่สามารถเพิ่มนักเรียนได้");
     } finally {
       hideLoading();
     }
@@ -533,6 +536,10 @@ export function ClassDetailView({
           <p className="text-subtle">จำนวนนักเรียน: {students.length} คน</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setHelpDialogOpen(true)}>
+            <HelpCircle className="mr-2 h-4 w-4" />
+            คู่มือ
+          </Button>
           <Button onClick={handleAddStudent} variant="secondary">
             <UserPlus className="mr-2 h-4 w-4" />
             เพิ่มนักเรียน
@@ -549,13 +556,6 @@ export function ClassDetailView({
           </Button>
         </div>
       </div>
-
-      {/* แสดง error ถ้ามี */}
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          {error}
-        </div>
-      )}
 
       {/* คู่มือเข้าหน้าแดชบอร์ดนักเรียน */}
       <StudentAccessGuide
@@ -927,6 +927,196 @@ export function ClassDetailView({
               เพิ่มนักเรียน
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Help Dialog */}
+      <Dialog open={helpDialogOpen} onOpenChange={setHelpDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Info className="h-5 w-5 text-blue-500" />
+              คู่มือการจัดการนักเรียน
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-6 text-sm">
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">👥 การจัดการนักเรียน</h3>
+              <div className="space-y-3 pl-4">
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">1. เพิ่มนักเรียน:</p>
+                  <ul className="list-disc pl-6 space-y-1 text-muted">
+                    <li>กดปุ่ม <strong>"เพิ่มนักเรียน"</strong> ด้านบน</li>
+                    <li>กรอกข้อมูล: ชื่อ-นามสกุล, อีเมล, เพศ, วันเกิด</li>
+                    <li>ระบบจะสร้างรหัสผ่านชั่วคราว: <code className="bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded">student123</code></li>
+                    <li>นักเรียนใช้อีเมลและรหัสผ่านนี้เข้าสู่ระบบครั้งแรก</li>
+                  </ul>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">2. แก้ไขข้อมูลนักเรียน:</p>
+                  <ul className="list-disc pl-6 space-y-1 text-muted">
+                    <li>กดไอคอน <strong>✏️ (Pencil)</strong> ในคอลัมน์ "จัดการ"</li>
+                    <li>แก้ไขข้อมูลที่ต้องการในฟอร์ม</li>
+                    <li>กดปุ่ม <strong>"บันทึก"</strong> เพื่อยืนยัน</li>
+                  </ul>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-blue-600">3. ลบนักเรียน:</p>
+                  <ul className="list-disc pl-6 space-y-1 text-muted">
+                    <li>กดไอคอน <strong>🗑️ (Trash)</strong> ในคอลัมน์ "จัดการ"</li>
+                    <li>ยืนยันการลบในหน้าต่างที่เด้งขึ้น</li>
+                    <li>ข้อมูลนักเรียนจะถูกลบถาวร (ไม่สามารถกู้คืนได้)</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">📥 นำเข้ารายชื่อ (Import CSV)</h3>
+              <div className="space-y-2 pl-4">
+                <p><strong>ขั้นตอน:</strong></p>
+                <ol className="list-decimal pl-6 space-y-1 text-muted">
+                  <li>กดปุ่ม <strong>"นำเข้ารายชื่อ"</strong></li>
+                  <li>เตรียมไฟล์ CSV ที่มีคอลัมน์: <code className="bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded">fullName, email, gender, birthdate</code></li>
+                  <li>ตัวอย่างข้อมูล:</li>
+                </ol>
+                <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded font-mono text-xs overflow-x-auto">
+                  <pre>fullName,email,gender,birthdate
+สมชาย ใจดี,somchai@mail.com,male,2005-01-15
+สมหญิง รักดี,somying@mail.com,female,2004-08-22</pre>
+                </div>
+                <p className="text-amber-600 dark:text-amber-400 mt-2">
+                  ⚠️ <strong>หมายเหตุ:</strong> gender ใช้ <code>male</code> หรือ <code>female</code> เท่านั้น
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">📤 ส่งออกข้อมูล (Export CSV)</h3>
+              <div className="space-y-2 pl-4">
+                <p>กดปุ่ม <strong>"ส่งออก CSV"</strong> เพื่อ:</p>
+                <ul className="list-disc pl-6 space-y-1 text-muted">
+                  <li>ดาวน์โหลดรายชื่อนักเรียนทั้งหมด</li>
+                  <li>รวมข้อมูล: ชื่อ, อีเมล, อายุ, BMI, เปอร์เซ็นต์ไขมัน, มวลกล้ามเนื้อ</li>
+                  <li>เหมาะสำหรับนำไปวิเคราะห์ต่อใน Excel/Google Sheets</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">🔍 การค้นหาและกรอง</h3>
+              <div className="space-y-3 pl-4">
+                <div className="space-y-1">
+                  <p className="font-medium">ค้นหา:</p>
+                  <p className="text-muted pl-4">พิมพ์ชื่อหรืออีเมลในช่องค้นหา</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">กรองตามระดับผลงาน:</p>
+                  <ul className="list-disc pl-6 space-y-1 text-muted">
+                    <li><span className="text-green-600">●</span> ยอดเยี่ยม</li>
+                    <li><span className="text-blue-600">●</span> ดี</li>
+                    <li><span className="text-yellow-600">●</span> ปานกลาง</li>
+                    <li><span className="text-red-600">●</span> ต้องพัฒนา</li>
+                  </ul>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">กรองตามช่วงอายุ:</p>
+                  <p className="text-muted pl-4">ใส่อายุต่ำสุดและสูงสุด (เช่น 18-25)</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">เรียงลำดับ:</p>
+                  <p className="text-muted pl-4">กดที่หัวตาราง (ชื่อ, อายุ, BMI, คะแนนรวม) เพื่อเรียง</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">📊 ข้อมูลในตาราง</h3>
+              <div className="grid grid-cols-2 gap-3 pl-4">
+                <div className="space-y-1">
+                  <p className="font-medium">BMI:</p>
+                  <p className="text-xs text-muted">ดัชนีมวลกาย (kg/m²)</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">% ไขมัน:</p>
+                  <p className="text-xs text-muted">เปอร์เซ็นต์ไขมันในร่างกาย</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">มวลกล้ามเนื้อ:</p>
+                  <p className="text-xs text-muted">น้ำหนักกล้ามเนื้อ (kg)</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">คะแนนรวม:</p>
+                  <p className="text-xs text-muted">คะแนนสมรรถภาพโดยรวม (0-100)</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">ทดสอบล่าสุด:</p>
+                  <p className="text-xs text-muted">วันที่ทดสอบครั้งล่าสุด</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium">ระดับผลงาน:</p>
+                  <p className="text-xs text-muted">ประเมินจากคะแนนรวม</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">🏆 การ์ดสรุปภาพรวม</h3>
+              <div className="space-y-2 pl-4">
+                <p><strong>• ค่าเฉลี่ย BMI:</strong> ค่าเฉลี่ยของนักเรียนทั้งห้อง</p>
+                <p><strong>• ค่าเฉลี่ย % ไขมัน:</strong> เปอร์เซ็นต์ไขมันเฉลี่ย</p>
+                <p><strong>• มวลกล้ามเนื้อเฉลี่ย:</strong> น้ำหนักกล้ามเนื้อเฉลี่ย</p>
+                <p><strong>• คะแนนรวมเฉลี่ย:</strong> คะแนนสมรรถภาพเฉลี่ย</p>
+                <p><strong>• นักเรียนที่ดีที่สุด:</strong> คะแนนรวมสูงสุด (พร้อมคะแนน)</p>
+                <p><strong>• นักเรียนที่ต้องพัฒนา:</strong> คะแนนรวมต่ำสุด</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">👁️ ดูผลการทดสอบของนักเรียน</h3>
+              <div className="space-y-2 pl-4">
+                <p>กดที่ <strong>ชื่อนักเรียน</strong> ในตาราง เพื่อ:</p>
+                <ul className="list-disc pl-6 space-y-1 text-muted">
+                  <li>ดูผลการทดสอบทั้งหมดของนักเรียนคนนั้น</li>
+                  <li>ดูประวัติการทดสอบย้อนหลัง</li>
+                  <li>เปรียบเทียบผลก่อน-หลัง</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">🎓 คู่มือเข้าหน้าแดชบอร์ดนักเรียน</h3>
+              <div className="space-y-2 pl-4">
+                <p>การ์ด <strong>"คู่มือเข้าหน้าแดชบอร์ดนักเรียน"</strong> ด้านบนจะแสดง:</p>
+                <ul className="list-disc pl-6 space-y-1 text-muted">
+                  <li><strong>ชื่อห้อง</strong> และ <strong>รหัสห้อง</strong> สำหรับแจ้งนักเรียน</li>
+                  <li><strong>รายชื่ออีเมล</strong>ทั้งหมด (copy ได้)</li>
+                  <li><strong>รหัสผ่านเริ่มต้น:</strong> student123</li>
+                  <li>ขั้นตอนการเข้าใช้งานสำหรับนักเรียน</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">⚠️ ข้อควรระวัง</h3>
+              <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-lg space-y-2 text-amber-800 dark:text-amber-300">
+                <p>• <strong>การลบนักเรียน</strong> จะลบข้อมูลถาวร รวมถึงผลการทดสอบทั้งหมด</p>
+                <p>• <strong>อีเมล</strong> ต้องไม่ซ้ำกันในระบบ</p>
+                <p>• <strong>รหัสผ่านเริ่มต้น</strong> (student123) ควรให้นักเรียนเปลี่ยนหลังเข้าใช้ครั้งแรก</p>
+                <p>• <strong>ข้อมูล CSV</strong> ต้องมีรูปแบบถูกต้องตามที่กำหนด</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="font-semibold text-base">💡 เคล็ดลับ</h3>
+              <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg space-y-2">
+                <p>• ใช้ <strong>ฟิลเตอร์ผลงาน</strong> เพื่อหานักเรียนที่ต้องการความช่วยเหลือพิเศษ</p>
+                <p>• <strong>Export CSV</strong> เป็นประจำเพื่อสำรองข้อมูล</p>
+                <p>• กด <strong>Top Performers</strong> เพื่อดูนักเรียนที่ยอดเยี่ยมที่สุด 5 คนแรก</p>
+                <p>• ใช้ <strong>ช่องค้นหา</strong> สำหรับหานักเรียนเฉพาะคนได้รวดเร็ว</p>
+              </div>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

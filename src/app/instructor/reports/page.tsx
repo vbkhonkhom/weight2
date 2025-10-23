@@ -23,10 +23,11 @@ import {
   Pie, 
   Cell 
 } from "recharts";
-import { Download, FileSpreadsheet, FileText, TrendingUp, Users, Target } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, TrendingUp, Users, Target, HelpCircle, Info } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 interface ChartData {
   name: string;
@@ -56,6 +57,7 @@ export default function InstructorReportsPage() {
   const [selectedClass, setSelectedClass] = useState<string>("all");
   const [selectedTestType, setSelectedTestType] = useState<string>("all");
   const [loading, setLoading] = useState(false);
+  const [helpDialogOpen, setHelpDialogOpen] = useState(false);
 
   // Mock data - แทนที่ด้วย API calls จริง
   const classes = [
@@ -217,6 +219,14 @@ export default function InstructorReportsPage() {
 
           <div className="flex gap-2">
             <Button
+              onClick={() => setHelpDialogOpen(true)}
+              variant="outline"
+              className="flex items-center gap-2"
+            >
+              <HelpCircle className="h-4 w-4" />
+              คู่มือ
+            </Button>
+            <Button
               onClick={exportToPDF}
               disabled={loading}
               variant="outline"
@@ -235,6 +245,97 @@ export default function InstructorReportsPage() {
             </Button>
           </div>
         </div>
+
+        {/* Help Dialog */}
+        <Dialog open={helpDialogOpen} onOpenChange={setHelpDialogOpen}>
+          <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Info className="h-5 w-5 text-blue-500" />
+                คู่มือการใช้งาน - รายงานและสถิติ
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-6 text-sm">
+              <div className="space-y-3">
+                <h3 className="font-semibold text-base">📊 กราฟแต่ละอันแสดงข้อมูลอะไร?</h3>
+                <div className="space-y-3 pl-4">
+                  <div className="space-y-1">
+                    <p className="font-medium">1. กราฟความก้าวหน้า (Progress Chart):</p>
+                    <p className="text-muted pl-4">• แสดงคะแนน <strong>ก่อน</strong> (สีเทา) และ <strong>หลัง</strong> (สีฟ้า) ของแต่ละการทดสอบ</p>
+                    <p className="text-muted pl-4">• เปรียบเทียบการพัฒนาในแต่ละด้าน (BMI, ความยืดหยุ่น, แรงกำลัง ฯลฯ)</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-medium">2. กราฟเปรียบเทียบ (Comparison Line Chart):</p>
+                    <p className="text-muted pl-4">• แสดง % การพัฒนาเป็นเส้นกราฟ</p>
+                    <p className="text-muted pl-4">• เห็นภาพรวมว่าการทดสอบใดมีการพัฒนามากที่สุด</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-medium">3. กราฟวงกลม (Distribution Pie Chart):</p>
+                    <p className="text-muted pl-4">• แสดงสัดส่วนการประเมินผล (ดีมาก, ดี, ปานกลาง, ควรปรับปรุง)</p>
+                    <p className="text-muted pl-4">• ดูภาพรวมระดับความสามารถของนักเรียนทั้งหมด</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="font-semibold text-base">🔢 ข้อมูลสถิติมาจากไหน?</h3>
+                <div className="space-y-2 pl-4">
+                  <p><strong>• นักเรียนทั้งหมด:</strong> จำนวนนักเรียนทุกคนในห้องที่เลือก (หรือทั้งหมด)</p>
+                  <p><strong>• ทดสอบแล้ว:</strong> จำนวนนักเรียนที่มีผลการทดสอบครบทั้งก่อนและหลัง</p>
+                  <p><strong>• การพัฒนาเฉลี่ย:</strong> คำนวณจาก % การพัฒนาของนักเรียนทุกคน</p>
+                  <p><strong>• สถิติแต่ละห้อง:</strong> แสดงรายละเอียดแยกตามห้องเรียน</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="font-semibold text-base">📥 วิธีการ Export รายงาน</h3>
+                <div className="space-y-2 pl-4">
+                  <p><strong>Export PDF:</strong></p>
+                  <ul className="list-disc pl-6 space-y-1 text-muted">
+                    <li>กดปุ่ม "Export PDF" ด้านบน</li>
+                    <li>ไฟล์ PDF จะถูกดาวน์โหลดอัตโนมัติ</li>
+                    <li>เหมาะสำหรับพิมพ์เอกสารหรือส่งรายงาน</li>
+                  </ul>
+                  <p className="mt-2"><strong>Export Excel:</strong></p>
+                  <ul className="list-disc pl-6 space-y-1 text-muted">
+                    <li>กดปุ่ม "Export Excel" ด้านบน</li>
+                    <li>ไฟล์ Excel (.xlsx) จะถูกดาวน์โหลด</li>
+                    <li>มี 2 Sheet: "ความก้าวหน้า" และ "สถิติห้องเรียน"</li>
+                    <li>เหมาะสำหรับวิเคราะห์ข้อมูลเพิ่มเติม</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="font-semibold text-base">🎯 ตัวกรองข้อมูล</h3>
+                <div className="space-y-2 pl-4">
+                  <p><strong>• เลือกห้องเรียน:</strong> ดูข้อมูลเฉพาะห้องที่เลือก หรือเลือก "ทั้งหมด"</p>
+                  <p><strong>• เลือกประเภทการทดสอบ:</strong> กรองแสดงเฉพาะการทดสอบที่สนใจ</p>
+                  <p className="text-amber-600 dark:text-amber-400">💡 เมื่อเลือกตัวกรอง กราฟและสถิติจะอัปเดตทันที</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="font-semibold text-base">💡 เคล็ดลับ</h3>
+                <div className="space-y-2 pl-4 text-muted">
+                  <p>• <strong>Hover เหนือกราฟ</strong> เพื่อดูรายละเอียดค่าแต่ละจุด</p>
+                  <p>• <strong>สีเขียว (+)</strong> = มีการพัฒนา | <strong>สีแดง (-)</strong> = ลดลง</p>
+                  <p>• BMI ที่ลดลง (-) ถือว่าดี หากอยู่ในเกณฑ์มาตรฐาน</p>
+                  <p>• กราฟจะอัปเดตอัตโนมัติเมื่อมีข้อมูลใหม่</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="font-semibold text-base">⚠️ หมายเหตุ</h3>
+                <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-lg space-y-2 text-amber-800 dark:text-amber-300">
+                  <p>• ข้อมูลที่แสดงเป็นข้อมูล <strong>Mock</strong> (ตัวอย่าง)</p>
+                  <p>• ต้องเชื่อมต่อกับ API จริงเพื่อแสดงข้อมูลจริง</p>
+                  <p>• การ Export จะใช้ข้อมูลที่แสดงในหน้าจอปัจจุบัน</p>
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* Filters */}
         <Card>
