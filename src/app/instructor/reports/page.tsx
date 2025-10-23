@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { api } from "@/lib/api";
+import type { User, ClassSummary, TestResult } from "@/lib/types";
 import { 
   BarChart, 
   Bar, 
@@ -56,36 +58,16 @@ export default function InstructorReportsPage() {
   const { session, isRestoring } = useSession();
   const [selectedClass, setSelectedClass] = useState<string>("all");
   const [selectedTestType, setSelectedTestType] = useState<string>("all");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [helpDialogOpen, setHelpDialogOpen] = useState(false);
 
-  // Mock data - แทนที่ด้วย API calls จริง
-  const classes = [
-    { id: "class1", name: "PE รุ่น 1/2568" },
-    { id: "class2", name: "PE รุ่น 2/2568" },
-    { id: "class3", name: "PE รุ่น 3/2568" },
-  ];
-
-  const progressData: ChartData[] = [
-    { name: "BMI", before: 22.5, after: 21.2, improvement: -5.8 },
-    { name: "ความยืดหยุ่น", before: 15, after: 20, improvement: 33.3 },
-    { name: "แรงบีบมือ", before: 25, after: 30, improvement: 20 },
-    { name: "ลุกนั่ง", before: 20, after: 28, improvement: 40 },
-    { name: "ขึ้นบันได", before: 45, after: 55, improvement: 22.2 },
-  ];
-
-  const classStats: ClassStat[] = [
-    { className: "PE รุ่น 1/2568", students: 35, tested: 32, avgImprovement: 25.5 },
-    { className: "PE รุ่น 2/2568", students: 33, tested: 30, avgImprovement: 28.2 },
-    { className: "PE รุ่น 3/2568", students: 36, tested: 36, avgImprovement: 22.1 },
-  ];
-
-  const evaluationDistribution: DistributionData[] = [
-    { name: "ดีมาก", value: 12 },
-    { name: "ดี", value: 18 },
-    { name: "ปานกลาง", value: 25 },
-    { name: "ควรปรับปรุง", value: 15 },
-  ];
+  // Real data from API
+  const [classes, setClasses] = useState<ClassSummary[]>([]);
+  const [students, setStudents] = useState<Array<{ id: string; fullName: string; classId?: string }>>([]);
+  const [testResults, setTestResults] = useState<TestResult[]>([]);
+  const [progressData, setProgressData] = useState<ChartData[]>([]);
+  const [classStats, setClassStats] = useState<ClassStat[]>([]);
+  const [evaluationDistribution, setEvaluationDistribution] = useState<DistributionData[]>([]);
 
   useEffect(() => {
     if (isRestoring) return;
@@ -93,6 +75,145 @@ export default function InstructorReportsPage() {
       router.push("/");
     }
   }, [isRestoring, session, router]);
+
+  useEffect(() => {
+    if (!session?.token) return;
+
+    async function fetchData() {
+      if (!session?.token) return;
+      
+      try {
+        setLoading(true);
+
+        // Fetch instructor dashboard data (includes classes)
+        const dashboardData = await api.getInstructorDashboard(session.token);
+        const testsData = await api.getTestResults(session.token);        // Extract classes from dashboard
+        const classesData = dashboardData.classes || [];
+        
+        // Fetch all students from all classes
+        const allStudentsPromises = classesData.map((cls: ClassSummary) =>
+          api.getClassStudents(session.token, cls.id)
+            .then(response => response.students.map(s => ({ ...s, classId: cls.id })))
+            .catch(() => [])
+        );
+        const studentsArrays = await Promise.all(allStudentsPromises);
+        const studentsData = studentsArrays.flat();
+        
+        setClasses(classesData);
+        setStudents(studentsData);
+        setTestResults(testsData);        // Calculate progress data by test type
+        const progressByType = calculateProgressData(testsData);
+        setProgressData(progressByType);
+
+        // Calculate class statistics
+        const stats = calculateClassStats(classesData, studentsData, testsData);
+        setClassStats(stats);
+
+        // Calculate evaluation distribution
+        const distribution = calculateEvaluationDistribution(testsData);
+        setEvaluationDistribution(distribution);
+
+      } catch (error) {
+        console.error("Error fetching reports data:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchData();
+  }, [session?.token]);
+
+  function calculateProgressData(tests: TestResult[]): ChartData[] {
+    const testTypes = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
+    const testLabels: Record<string, string> = {
+      bmi: "BMI",
+      sit_and_reach: "ความยืดหยุ่น",
+      hand_grip: "แรงบีบมือ",
+      chair_stand: "ลุกนั่ง",
+      step_up: "ขึ้นบันได"
+    };
+
+    return testTypes.map(type => {
+      const typeTests = tests.filter(t => t.testType === type);
+      
+      if (typeTests.length < 2) {
+        return { name: testLabels[type], before: 0, after: 0, improvement: 0 };
+      }
+
+      // Sort by date
+      const sorted = typeTests.sort((a, b) => 
+        new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
+      );
+
+      const firstHalf = sorted.slice(0, Math.floor(sorted.length / 2));
+      const secondHalf = sorted.slice(Math.floor(sorted.length / 2));
+
+      const avgBefore = firstHalf.reduce((sum, t) => sum + (t.value || 0), 0) / firstHalf.length;
+      const avgAfter = secondHalf.reduce((sum, t) => sum + (t.value || 0), 0) / secondHalf.length;
+      const improvement = avgBefore > 0 ? ((avgAfter - avgBefore) / avgBefore) * 100 : 0;
+
+      return {
+        name: testLabels[type],
+        before: Math.round(avgBefore * 100) / 100,
+        after: Math.round(avgAfter * 100) / 100,
+        improvement: Math.round(improvement * 10) / 10
+      };
+    });
+  }
+
+  function calculateClassStats(
+    classes: ClassSummary[], 
+    students: Array<{ id: string; fullName: string; classId?: string }>, 
+    tests: TestResult[]
+  ): ClassStat[] {
+    return classes.map(cls => {
+      const classStudents = students.filter(s => s.classId === cls.id);
+      const classTests = tests.filter(t => 
+        classStudents.some(s => s.id === t.userId)
+      );
+      
+      const testedStudents = new Set(classTests.map(t => t.userId)).size;
+      
+      // Calculate average improvement per student
+      const studentImprovements = classStudents.map(student => {
+        const studentTests = classTests
+          .filter(t => t.userId === student.id)
+          .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+        
+        if (studentTests.length < 2) return 0;
+        
+        const first = studentTests[0].value || 0;
+        const last = studentTests[studentTests.length - 1].value || 0;
+        
+        return first > 0 ? ((last - first) / first) * 100 : 0;
+      });
+
+      const avgImprovement = studentImprovements.length > 0
+        ? studentImprovements.reduce((a, b) => a + b, 0) / studentImprovements.length
+        : 0;
+
+      return {
+        className: cls.className,
+        students: classStudents.length,
+        tested: testedStudents,
+        avgImprovement: Math.round(avgImprovement * 10) / 10
+      };
+    });
+  }
+
+  function calculateEvaluationDistribution(tests: TestResult[]): DistributionData[] {
+    const evaluations: Record<string, number> = {};
+    
+    tests.forEach(test => {
+      const evaluation = test.evaluation || "ไม่ระบุ";
+      evaluations[evaluation] = (evaluations[evaluation] || 0) + 1;
+    });
+
+    return Object.entries(evaluations).map(([name, value]) => ({
+      name,
+      value
+    }));
+  }
 
   const exportToPDF = async () => {
     setLoading(true);
@@ -107,7 +228,7 @@ export default function InstructorReportsPage() {
       doc.text("Fitness Test Report", 14, 20);
       doc.setFontSize(12);
       doc.text(`Date: ${new Date().toLocaleDateString("en-US")}`, 14, 28);
-      doc.text(`Class: ${selectedClass === "all" ? "All Classes" : classes.find(c => c.id === selectedClass)?.name}`, 14, 35);
+      doc.text(`Class: ${selectedClass === "all" ? "All Classes" : classes.find(c => c.id === selectedClass)?.className}`, 14, 35);
 
       // Progress Table
       doc.setFontSize(14);
@@ -350,7 +471,7 @@ export default function InstructorReportsPage() {
                   <option value="all">ทั้งหมด</option>
                   {classes.map(cls => (
                     <option key={cls.id} value={cls.id}>
-                      {cls.name}
+                      {cls.className}
                     </option>
                   ))}
                 </Select>
