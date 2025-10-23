@@ -1,9 +1,14 @@
 import type { StandardRow, TestResult, TestType } from "@/lib/types";
 import { MANUAL_STANDARDS_19_59 } from "./manual-standards-19-59";
+import { ATHLETE_STANDARDS } from "./manual-standards-athlete";
 
 // Generate stable IDs for standards at module load
 const MANUAL_STANDARD_ROWS: StandardRow[] = MANUAL_STANDARDS_19_59.map(
   (row, idx) => ({ id: `manual_19_59_${idx + 1}`, ...row }),
+);
+
+const ATHLETE_STANDARD_ROWS: StandardRow[] = ATHLETE_STANDARDS.map(
+  (row: Omit<StandardRow, "id">, idx: number): StandardRow => ({ id: `athlete_${idx + 1}`, ...row }),
 );
 
 interface ManualEvaluationOptions {
@@ -11,6 +16,7 @@ interface ManualEvaluationOptions {
   gender: "male" | "female";
   age: number;
   value: number | null | undefined;
+  role?: "student" | "athlete" | "instructor";
 }
 
 export function lookupManualEvaluation({
@@ -18,12 +24,16 @@ export function lookupManualEvaluation({
   gender,
   age,
   value,
+  role = "student",
 }: ManualEvaluationOptions): string | null {
   if (value == null || Number.isNaN(value)) {
     return null;
   }
 
-  const rows = MANUAL_STANDARD_ROWS.filter(
+  // เลือกเกณฑ์ตาม role
+  const standardRows = role === "athlete" ? ATHLETE_STANDARD_ROWS : MANUAL_STANDARD_ROWS;
+
+  const rows = standardRows.filter(
     (row) =>
       row.testType === testType &&
       row.gender === gender &&
@@ -44,9 +54,9 @@ export function lookupManualEvaluation({
 
 export function enhanceTestResultWithManualStandard(
   result: TestResult,
-  options: { gender?: "male" | "female"; age?: number },
+  options: { gender?: "male" | "female"; age?: number; role?: "student" | "athlete" | "instructor" },
 ): TestResult {
-  const { gender, age } = options;
+  const { gender, age, role = "student" } = options;
 
   if (!gender || typeof age !== "number") {
     return result;
@@ -66,6 +76,7 @@ export function enhanceTestResultWithManualStandard(
     gender,
     age,
     value: numericValue,
+    role,
   });
 
   if (

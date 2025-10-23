@@ -325,6 +325,18 @@ export const api = {
     });
   },
 
+  async changeUserRole(token: string, data: {
+    userId: string;
+    newRole: "student" | "athlete";
+  }) {
+    return callApi<{ message: string; user: User }>({
+      action: "changeUserRole",
+      method: "POST",
+      token,
+      body: data,
+    });
+  },
+
   async createStudentRosterSheet(
     token: string,
     data: { classId: string; className: string; classCode: string },

@@ -92,6 +92,7 @@ export interface ClassStudent {
   email: string;
   age: number;
   gender: "male" | "female";
+  role?: Role; // Optional for backwards compatibility
   latestBMI: number | null;
   testResults: ClassStudentResults | null;
   performanceLevel: PerformanceLevel;

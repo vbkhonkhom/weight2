@@ -17,6 +17,8 @@ import {
   ClipboardList,
   TrendingUp,
   FileBarChart,
+  HelpCircle,
+  Trophy,
 } from "lucide-react";
 import { AnalyticsHighlights, type DrilldownType } from "./analytics-highlights";
 import { PerformanceComparisonPanel } from "./performance-comparison-panel";
@@ -26,7 +28,10 @@ import { ClassCard } from "./class-card";
 import { CreateClassDialog } from "./create-class-dialog";
 import { ClassDetailView } from "./class-detail-view";
 import { StandardsManagement } from "./standards-management";
+import { AthleteStandardsManagement } from "./athlete-standards-management";
 import { ImportStudentsDialog, type ImportStudentsSummary } from "./import-students-dialog";
+import { ControlledHelpDialog } from "@/components/ui/help-dialog";
+import { InstructorHelpContent } from "@/lib/help-content-instructor";
 import {
   FeaturePreviewDialog,
   type FeaturePreviewContext,
@@ -59,6 +64,7 @@ export function InstructorDashboard() {
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [selectedClass, setSelectedClass] = useState<{ id: string; name: string; code: string } | null>(null);
   const [showStandards, setShowStandards] = useState(false);
+  const [showAthleteStandards, setShowAthleteStandards] = useState(false);
   const [showImportStudents, setShowImportStudents] = useState<ImportDialogState | null>(null);
   const [studentLookup, setStudentLookup] = useState<Record<string, ClassStudent[]>>({});
   const [classSnapshots, setClassSnapshots] = useState<ClassSnapshot[]>([]);
@@ -69,6 +75,7 @@ export function InstructorDashboard() {
     type: null,
   });
   const [featurePreview, setFeaturePreview] = useState<FeaturePreviewContext | null>(null);
+  const [helpDialogOpen, setHelpDialogOpen] = useState(false);
 
   // Quick action handlers
   const handleNavigateTo = (path: string) => {
@@ -253,16 +260,31 @@ export function InstructorDashboard() {
     return <StandardsManagement onBack={() => setShowStandards(false)} />;
   }
 
+  if (showAthleteStandards) {
+    return <AthleteStandardsManagement onBack={() => setShowAthleteStandards(false)} />;
+  }
+
   const classes: ClassSummary[] = dashboardData?.classes ?? [];
 
   return (
     <div className="space-y-6 p-6">
       <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-primary">แดชบอร์ดครูผู้สอน</h1>
-          <p className="text-sm text-muted">
-            จัดการชั้นเรียน ตรวจสอบสถิติ และอัปเดตเกณฑ์มาตรฐานการทดสอบ
-          </p>
+        <div className="flex items-center gap-3">
+          <div>
+            <h1 className="text-3xl font-bold text-primary">แดชบอร์ดครูผู้สอน</h1>
+            <p className="text-sm text-muted">
+              จัดการชั้นเรียน ตรวจสอบสถิติ และอัปเดตเกณฑ์มาตรฐานการทดสอบ
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setHelpDialogOpen(true)}
+            className="shrink-0"
+            title="คู่มือการใช้งาน"
+          >
+            <HelpCircle className="h-5 w-5 text-muted-foreground hover:text-primary" />
+          </Button>
         </div>
         <div className="flex gap-2">
           <Button onClick={() => handleNavigateTo("/instructor/reports")}>
@@ -276,6 +298,14 @@ export function InstructorDashboard() {
           <Button variant="secondary" onClick={() => setShowStandards(true)}>
             <Ruler className="mr-2 h-4 w-4" />
             จัดการเกณฑ์มาตรฐาน
+          </Button>
+          <Button 
+            variant="secondary" 
+            onClick={() => setShowAthleteStandards(true)}
+            className="bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-200"
+          >
+            <Trophy className="mr-2 h-4 w-4" />
+            เกณฑ์นักกีฬา
           </Button>
         </div>
       </div>
@@ -491,6 +521,13 @@ export function InstructorDashboard() {
             setFeaturePreview(null);
           }
         }}
+      />
+
+      <ControlledHelpDialog
+        isOpen={helpDialogOpen}
+        onClose={() => setHelpDialogOpen(false)}
+        title="คู่มือการใช้งานแดชบอร์ดครูผู้สอน"
+        content={InstructorHelpContent.dashboard}
       />
     </div>
   );

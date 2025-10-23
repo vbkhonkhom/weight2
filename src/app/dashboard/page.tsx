@@ -199,6 +199,7 @@ function StudentDashboard({
       enhanceTestResultWithManualStandard(result, {
         gender: session.user.gender,
         age: computedAge,
+        role: session.user.role,
       });
 
     const enhancedResults = data.results.map(enhance);
@@ -213,7 +214,7 @@ function StudentDashboard({
       results: enhancedResults,
       historyByTest: enhancedHistoryByTest,
     };
-  }, [data, session?.user?.gender, computedAge]);
+  }, [data, session?.user?.gender, computedAge, session?.user?.role]);
 
   const dashboardData = processedData ?? data;
 

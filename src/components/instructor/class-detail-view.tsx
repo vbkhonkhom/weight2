@@ -138,6 +138,7 @@ export function ClassDetailView({
   const [deleteStudentDialog, setDeleteStudentDialog] = useState<{ open: boolean; student: ClassStudent | null }>({ open: false, student: null });
   const [addStudentDialog, setAddStudentDialog] = useState(false);
   const [helpDialogOpen, setHelpDialogOpen] = useState(false);
+  const [changeRoleDialog, setChangeRoleDialog] = useState<{ open: boolean; student: ClassStudent | null }>({ open: false, student: null });
   
   // Form states for edit/add student
   const [studentForm, setStudentForm] = useState({
@@ -196,6 +197,29 @@ export function ClassDetailView({
       birthdate: "",
     });
     setAddStudentDialog(true);
+  };
+
+  const handleChangeRole = (student: ClassStudent) => {
+    setChangeRoleDialog({ open: true, student });
+  };
+
+  const submitChangeRole = async (newRole: "student" | "athlete") => {
+    if (!session?.token || !changeRoleDialog.student) return;
+    
+    try {
+      showLoading();
+      await api.changeUserRole(session.token, {
+        userId: changeRoleDialog.student.id,
+        newRole,
+      });
+      toast.success(`เปลี่ยนโรลเป็น "${newRole === "athlete" ? "นักกีฬา" : "นักเรียน"}" สำเร็จ`);
+      setChangeRoleDialog({ open: false, student: null });
+      await loadClassStudents();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "ไม่สามารถเปลี่ยนโรลได้");
+    } finally {
+      hideLoading();
+    }
   };
 
   const submitEditStudent = async () => {
@@ -751,6 +775,12 @@ export function ClassDetailView({
                         <div className="flex items-center gap-2 min-w-[14rem]">
                           <Users className="h-4 w-4 text-muted shrink-0" />
                           <span className="truncate">{s.fullName}</span>
+                          {s.role === "athlete" && (
+                            <Badge className="bg-amber-100 text-amber-800 border-amber-200 shrink-0">
+                              <Trophy className="h-3 w-3 mr-1" />
+                              นักกีฬา
+                            </Badge>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-muted">{s.email}</td>
@@ -775,6 +805,15 @@ export function ClassDetailView({
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleChangeRole(s)}
+                            title={s.role === "athlete" ? "เปลี่ยนเป็นนักเรียน" : "เปลี่ยนเป็นนักกีฬา"}
+                            className={s.role === "athlete" ? "text-amber-600 hover:text-amber-700 hover:bg-amber-50" : ""}
+                          >
+                            <Trophy className="h-4 w-4" />
+                          </Button>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -868,6 +907,64 @@ export function ClassDetailView({
             </Button>
             <Button variant="destructive" onClick={submitDeleteStudent}>
               ลบนักเรียน
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Change Role Dialog */}
+      <Dialog open={changeRoleDialog.open} onOpenChange={(open) => !open && setChangeRoleDialog({ open: false, student: null })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>เปลี่ยนโรลนักศึกษา</DialogTitle>
+            <DialogDescription>
+              เลือกโรลสำหรับ <strong>{changeRoleDialog.student?.fullName}</strong>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm text-muted-foreground mb-4">
+              โรลปัจจุบัน: <strong>{changeRoleDialog.student?.role === "athlete" ? "นักกีฬา" : "นักเรียน"}</strong>
+            </p>
+            <div className="space-y-2">
+              <div className="p-4 border rounded-lg bg-muted/50">
+                <div className="flex items-center gap-2 mb-2">
+                  <Users className="h-4 w-4" />
+                  <strong>นักเรียนทั่วไป</strong>
+                </div>
+                <p className="text-sm text-muted-foreground mb-3">
+                  ใช้เกณฑ์มาตรฐานสำหรับนักเรียนทั่วไป
+                </p>
+                <Button
+                  className="w-full"
+                  variant={changeRoleDialog.student?.role !== "athlete" ? "secondary" : "primary"}
+                  disabled={changeRoleDialog.student?.role !== "athlete"}
+                  onClick={() => submitChangeRole("student")}
+                >
+                  {changeRoleDialog.student?.role !== "athlete" ? "โรลปัจจุบัน" : "เปลี่ยนเป็นนักเรียน"}
+                </Button>
+              </div>
+              <div className="p-4 border rounded-lg bg-amber-50/50 border-amber-200">
+                <div className="flex items-center gap-2 mb-2">
+                  <Trophy className="h-4 w-4 text-amber-600" />
+                  <strong className="text-amber-900">นักกีฬา</strong>
+                </div>
+                <p className="text-sm text-muted-foreground mb-3">
+                  ใช้เกณฑ์มาตรฐานที่เข้มงวดกว่าสำหรับนักกีฬา
+                </p>
+                <Button
+                  className="w-full bg-amber-600 hover:bg-amber-700 text-white"
+                  variant={changeRoleDialog.student?.role === "athlete" ? "secondary" : "primary"}
+                  disabled={changeRoleDialog.student?.role === "athlete"}
+                  onClick={() => submitChangeRole("athlete")}
+                >
+                  {changeRoleDialog.student?.role === "athlete" ? "โรลปัจจุบัน" : "เปลี่ยนเป็นนักกีฬา"}
+                </Button>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setChangeRoleDialog({ open: false, student: null })}>
+              ปิด
             </Button>
           </DialogFooter>
         </DialogContent>

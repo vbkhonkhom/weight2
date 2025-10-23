@@ -11,6 +11,13 @@ interface HelpDialogProps {
   triggerClassName?: string;
 }
 
+interface ControlledHelpDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  content: ReactNode;
+}
+
 export function HelpDialog({ title, content, triggerClassName }: HelpDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -43,6 +50,26 @@ export function HelpDialog({ title, content, triggerClassName }: HelpDialogProps
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+export function ControlledHelpDialog({ isOpen, onClose, title, content }: ControlledHelpDialogProps) {
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <HelpCircle className="h-5 w-5 text-blue-500" />
+            {title}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="overflow-y-auto flex-1 pr-2">
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            {content}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

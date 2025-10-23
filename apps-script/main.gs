@@ -839,6 +839,13 @@ function handleRequest(method, e) {
           ),
         );
 
+      case "changeUserRole":
+        return respond(
+          requireAuth(token, "instructor", (user) =>
+            changeUserRole(user, payload),
+          ),
+        );
+
       // Sport Types Management
       case "getSportTypes":
         return respond(requireAuth(token, "instructor", () => getSportTypes()));
@@ -1661,6 +1668,76 @@ function changePassword(user, input) {
   throw new Error("ไม่พบข้อมูลผู้ใช้");
 }
 
+/**
+ * เปลี่ยนโรลของผู้ใช้ (เฉพาะอาจารย์)
+ * @param {Object} instructor - ผู้ใช้ที่เป็นอาจารย์
+ * @param {Object} input - { userId: string, newRole: "student" | "athlete" }
+ * @returns {Object} { success: boolean, message: string, user: Object }
+ */
+function changeUserRole(instructor, input) {
+  const userId = String(input?.userId || "").trim();
+  const newRole = String(input?.newRole || "").trim();
+
+  if (!userId || !newRole) {
+    throw new Error("กรุณาระบุ userId และ newRole");
+  }
+
+  // Validate newRole
+  if (newRole !== "student" && newRole !== "athlete") {
+    throw new Error("โรลต้องเป็น 'student' หรือ 'athlete' เท่านั้น");
+  }
+
+  const users = listUsers();
+  const targetUser = users.find((u) => u.id === userId);
+  
+  if (!targetUser) {
+    throw new Error("ไม่พบผู้ใช้ที่ต้องการเปลี่ยนโรล");
+  }
+
+  // Only allow changing student/athlete roles, not instructor
+  if (targetUser.role === "instructor") {
+    throw new Error("ไม่สามารถเปลี่ยนโรลของอาจารย์ได้");
+  }
+
+  const sheet = getSheet(SHEET_NAMES.USERS);
+  const headers = HEADERS.Users;
+  const lastRow = sheet.getLastRow();
+  
+  if (lastRow < 2) {
+    throw new Error("ไม่พบข้อมูลผู้ใช้");
+  }
+
+  const range = sheet.getRange(2, 1, lastRow - 1, headers.length);
+  const values = range.getValues();
+
+  for (let i = 0; i < values.length; i++) {
+    if (values[i][0] === userId) {
+      const oldRole = values[i][1]; // role column
+      values[i][1] = newRole; // update role
+      values[i][9] = new Date().toISOString(); // updated_at
+      sheet.getRange(i + 2, 1, 1, headers.length).setValues([values[i]]);
+      
+      const updatedUser = {
+        id: values[i][0],
+        role: values[i][1],
+        full_name: values[i][2],
+        email: values[i][3],
+        gender: values[i][5],
+        birthdate: values[i][6],
+        class_id: values[i][7],
+      };
+      
+      return { 
+        success: true, 
+        message: `เปลี่ยนโรลจาก "${oldRole}" เป็น "${newRole}" สำเร็จ`,
+        user: updatedUser
+      };
+    }
+  }
+
+  throw new Error("ไม่พบข้อมูลผู้ใช้");
+}
+
 function recordTest(user, input) {
   const { testType, value, weightKg, heightM, notes } = input;
   if (!testType || value === undefined) throw new Error("ข้อมูลไม่ครบถ้วน");
@@ -1918,7 +1995,7 @@ function getClassStudents(user, classId) {
     throw new Error("Class not found or unauthorized");
   }
 
-  const allStudents = listUsers().filter((u) => u.role === "student");
+  const allStudents = listUsers().filter((u) => u.role === "student" || u.role === "athlete");
   const classStudents = allStudents.filter((s) => s.class_id === classId);
   const allResults = listAllTestResults();
 
@@ -1978,6 +2055,7 @@ function getClassStudents(user, classId) {
       email: student.email,
       age: calculateAge(student.birthdate),
       gender: student.gender,
+      role: student.role, // Include role for frontend to display badge
       latestBMI: testResults.bmi || null,
       testResults: testCount > 0 ? {
         bmi: testResults.bmi || 0,
