@@ -43,7 +43,8 @@ export const GENDER_LABELS: Record<"male" | "female", string> = {
   female: "หญิง",
 };
 
-export const ROLE_LABELS = {
+export const ROLE_LABELS: Record<"student" | "instructor" | "athlete", string> = {
   student: "นักเรียน",
   instructor: "ครูผู้สอน",
-} as const;
+  athlete: "นักกีฬา",
+};
