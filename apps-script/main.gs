@@ -9,6 +9,476 @@ const CONFIG = {
   TOKEN_TTL_HOURS: 12,
 };
 
+// ===============================================
+// Custom Menu for Google Sheets UI
+// ===============================================
+
+/**
+ * สร้างเมนูใน Google Sheets เมื่อเปิดไฟล์
+ */
+function onOpen() {
+  const ui = SpreadsheetApp.getUi();
+  ui.createMenu('🏋️ WTH Fitness')
+    .addSubMenu(ui.createMenu('⚙️ ตั้งค่าระบบ')
+      .addItem('📋 สร้างตารางทั้งหมด', 'initializeSheetHeaders')
+      .addItem('👤 สร้าง Admin (ครั้งแรก)', 'createDefaultAdmin')
+      .addSeparator()
+      .addItem('🔧 ตั้งค่าทั้งหมดพร้อมกัน', 'setupApplication'))
+    .addSeparator()
+    .addSubMenu(ui.createMenu('📊 จัดการข้อมูล')
+      .addItem('📈 ดูสถิติการใช้พื้นที่', 'showStorageStats')
+      .addSeparator()
+      .addItem('📦 Archive ข้อมูลเก่า', 'showArchiveDialog')
+      .addItem('🧹 ลบข้อมูลซ้ำ', 'showCleanupDialog')
+      .addItem('🗑️ ลบข้อมูลเก่า', 'showDeleteDialog'))
+    .addSeparator()
+    .addSubMenu(ui.createMenu('🔐 API Settings')
+      .addItem('🔑 ตั้งค่า API Key', 'setApiKey')
+      .addItem('📝 ดู API Key ปัจจุบัน', 'showCurrentApiKey')
+      .addItem('🌐 ดู Web App URL', 'showWebAppUrl'))
+    .addSeparator()
+    .addItem('❓ คู่มือการใช้งาน', 'showUserGuide')
+    .addToUi();
+}
+
+// ===============================================
+// UI Dialog Functions
+// ===============================================
+
+/**
+ * แสดงสถิติการใช้พื้นที่
+ */
+function showStorageStats() {
+  try {
+    const stats = getSheetStats();
+    const maxCells = stats.maxCells;
+    const totalCells = stats.totalCells;
+    const percentUsed = ((totalCells / maxCells) * 100).toFixed(2);
+    
+    let html = '<style>body{font-family:Arial;padding:20px;}table{width:100%;border-collapse:collapse;}th,td{padding:8px;text-align:left;border:1px solid #ddd;}th{background:#4285f4;color:white;}.warning{color:#f4b400;}.danger{color:#ea4335;}.safe{color:#34a853;}</style>';
+    html += '<h2>📊 สถิติการใช้พื้นที่ Google Sheets</h2>';
+    html += '<div style="padding:15px;background:#f0f0f0;border-radius:5px;margin-bottom:20px;">';
+    html += '<h3>สรุปรวม</h3>';
+    html += '<p>📦 ใช้ไปแล้ว: <strong>' + totalCells.toLocaleString() + '</strong> เซลล์</p>';
+    html += '<p>💾 จำนวนสูงสุด: <strong>' + maxCells.toLocaleString() + '</strong> เซลล์</p>';
+    
+    let statusClass = 'safe';
+    let statusText = '✅ ปกติ';
+    if (percentUsed > 80) {
+      statusClass = 'danger';
+      statusText = '⚠️ เกือบเต็ม!';
+    } else if (percentUsed > 60) {
+      statusClass = 'warning';
+      statusText = '⚡ ควรระวัง';
+    }
+    
+    html += '<p>📈 ใช้ไป: <strong class="' + statusClass + '">' + percentUsed + '%</strong> ' + statusText + '</p>';
+    html += '</div>';
+    
+    html += '<h3>รายละเอียดแต่ละ Sheet</h3>';
+    html += '<table><thead><tr><th>ชื่อ Sheet</th><th>จำนวนแถว</th><th>จำนวนคอลัมน์</th><th>เซลล์ทั้งหมด</th><th>% ของทั้งหมด</th></tr></thead><tbody>';
+    
+    stats.sheets.forEach(sheet => {
+      const sheetPercent = ((sheet.cellCount / maxCells) * 100).toFixed(2);
+      html += '<tr>';
+      html += '<td><strong>' + sheet.name + '</strong></td>';
+      html += '<td>' + sheet.rowCount.toLocaleString() + '</td>';
+      html += '<td>' + sheet.columnCount + '</td>';
+      html += '<td>' + sheet.cellCount.toLocaleString() + '</td>';
+      html += '<td>' + sheetPercent + '%</td>';
+      html += '</tr>';
+    });
+    
+    html += '</tbody></table>';
+    html += '<br><p style="color:#666;font-size:12px;">💡 เมื่อใช้พื้นที่เกิน 80% ควร Archive หรือลบข้อมูลเก่า</p>';
+    
+    const htmlOutput = HtmlService.createHtmlOutput(html)
+      .setWidth(700)
+      .setHeight(500);
+    SpreadsheetApp.getUi().showModalDialog(htmlOutput, '📊 สถิติการใช้พื้นที่');
+  } catch (error) {
+    SpreadsheetApp.getUi().alert('❌ เกิดข้อผิดพลาด: ' + error.message);
+  }
+}
+
+/**
+ * แสดง dialog สำหรับ Archive ข้อมูล
+ */
+function showArchiveDialog() {
+  const html = `
+    <style>
+      body { font-family: Arial; padding: 20px; }
+      label { display: block; margin: 10px 0 5px; font-weight: bold; }
+      input, select { width: 100%; padding: 8px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 4px; }
+      button { background: #4285f4; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; }
+      button:hover { background: #357ae8; }
+      .info { background: #e8f0fe; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+    </style>
+    <div class="info">
+      <strong>📦 Archive ข้อมูลเก่า</strong>
+      <p>ย้ายข้อมูลเก่าไปเก็บใน Sheet แยก เพื่อประหยัดพื้นที่</p>
+    </div>
+    <form>
+      <label>📅 Archive ข้อมูลก่อนวันที่:</label>
+      <input type="date" id="beforeDate" required />
+      
+      <label>📋 เลือก Sheets ที่ต้องการ Archive:</label>
+      <div>
+        <label><input type="checkbox" name="sheets" value="TestResults" checked /> TestResults (ผลการทดสอบ)</label><br>
+        <label><input type="checkbox" name="sheets" value="BodyMeasurements" checked /> BodyMeasurements (ข้อมูลร่างกาย)</label>
+      </div>
+      
+      <br>
+      <button type="button" onclick="runArchive()">🚀 เริ่ม Archive</button>
+    </form>
+    
+    <script>
+      function runArchive() {
+        const date = document.getElementById('beforeDate').value;
+        if (!date) {
+          alert('⚠️ กรุณาเลือกวันที่');
+          return;
+        }
+        
+        const checkboxes = document.querySelectorAll('input[name="sheets"]:checked');
+        const sheets = Array.from(checkboxes).map(cb => cb.value);
+        
+        if (sheets.length === 0) {
+          alert('⚠️ กรุณาเลือกอย่างน้อย 1 Sheet');
+          return;
+        }
+        
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onError)
+          .runArchiveOldData({ beforeDate: date, sheetNames: sheets });
+      }
+      
+      function onSuccess(result) {
+        alert('✅ สำเร็จ!\\n\\n' + result.message + '\\nSheet: ' + result.archiveSheetName);
+        google.script.host.close();
+      }
+      
+      function onError(error) {
+        alert('❌ เกิดข้อผิดพลาด: ' + error.message);
+      }
+    </script>
+  `;
+  
+  const htmlOutput = HtmlService.createHtmlOutput(html)
+    .setWidth(500)
+    .setHeight(400);
+  SpreadsheetApp.getUi().showModalDialog(htmlOutput, '📦 Archive ข้อมูลเก่า');
+}
+
+/**
+ * แสดง dialog สำหรับลบข้อมูลซ้ำ
+ */
+function showCleanupDialog() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = ss.getSheets();
+  const sheetNames = sheets.map(s => s.getName()).filter(name => 
+    !name.startsWith('Archive_') && name !== 'SportTypes' && name !== 'FitnessCriteria'
+  );
+  
+  let html = `
+    <style>
+      body { font-family: Arial; padding: 20px; }
+      label { display: block; margin: 10px 0 5px; font-weight: bold; }
+      select { width: 100%; padding: 8px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 4px; }
+      button { background: #34a853; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; }
+      button:hover { background: #2d8e47; }
+      .info { background: #e6f4ea; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+    </style>
+    <div class="info">
+      <strong>🧹 ลบข้อมูลซ้ำ</strong>
+      <p>ตรวจสอบและลบข้อมูลที่ซ้ำกัน (ตาม ID)</p>
+    </div>
+    <form>
+      <label>📋 เลือก Sheet:</label>
+      <select id="sheetName">`;
+  
+  sheetNames.forEach(name => {
+    html += '<option value="' + name + '">' + name + '</option>';
+  });
+  
+  html += `
+      </select>
+      <button type="button" onclick="runCleanup()">🧹 เริ่มลบข้อมูลซ้ำ</button>
+    </form>
+    
+    <script>
+      function runCleanup() {
+        const sheetName = document.getElementById('sheetName').value;
+        
+        if (!confirm('⚠️ แน่ใจหรือไม่ว่าต้องการลบข้อมูลซ้ำใน Sheet: ' + sheetName + '?')) {
+          return;
+        }
+        
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onError)
+          .runCleanupDuplicates(sheetName);
+      }
+      
+      function onSuccess(result) {
+        alert('✅ สำเร็จ!\\n\\n' + result.message);
+        google.script.host.close();
+      }
+      
+      function onError(error) {
+        alert('❌ เกิดข้อผิดพลาด: ' + error.message);
+      }
+    </script>
+  `;
+  
+  const htmlOutput = HtmlService.createHtmlOutput(html)
+    .setWidth(450)
+    .setHeight(300);
+  SpreadsheetApp.getUi().showModalDialog(htmlOutput, '🧹 ลบข้อมูลซ้ำ');
+}
+
+/**
+ * แสดง dialog สำหรับลบข้อมูลเก่า
+ */
+function showDeleteDialog() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = ss.getSheets();
+  const sheetNames = sheets.map(s => s.getName()).filter(name => 
+    !name.startsWith('Archive_') && name !== 'SportTypes' && name !== 'FitnessCriteria'
+  );
+  
+  let html = `
+    <style>
+      body { font-family: Arial; padding: 20px; }
+      label { display: block; margin: 10px 0 5px; font-weight: bold; }
+      input, select { width: 100%; padding: 8px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 4px; }
+      button { background: #ea4335; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; }
+      button:hover { background: #d33b2c; }
+      .warning { background: #fef7e0; padding: 15px; border-radius: 5px; margin-bottom: 20px; border-left: 4px solid #f4b400; }
+    </style>
+    <div class="warning">
+      <strong>⚠️ ลบข้อมูลเก่า</strong>
+      <p>ข้อมูลที่ลบแล้วจะกู้คืนไม่ได้! ระวังในการใช้งาน</p>
+    </div>
+    <form>
+      <label>📋 เลือก Sheet:</label>
+      <select id="sheetName">`;
+  
+  sheetNames.forEach(name => {
+    html += '<option value="' + name + '">' + name + '</option>';
+  });
+  
+  html += `
+      </select>
+      
+      <label>📅 ลบข้อมูลก่อนวันที่:</label>
+      <input type="date" id="beforeDate" required />
+      
+      <label>🔒 เก็บข้อมูลล่าสุดไว้ (ต่อผู้ใช้):</label>
+      <input type="number" id="keepLatest" value="10" min="0" placeholder="เช่น 10 = เก็บ 10 รายการล่าสุด" />
+      <small style="color:#666;">💡 ใส่ 0 ถ้าต้องการลบทั้งหมดก่อนวันที่</small>
+      
+      <br><br>
+      <button type="button" onclick="runDelete()">🗑️ ลบข้อมูล</button>
+    </form>
+    
+    <script>
+      function runDelete() {
+        const sheetName = document.getElementById('sheetName').value;
+        const date = document.getElementById('beforeDate').value;
+        const keepLatest = parseInt(document.getElementById('keepLatest').value) || 0;
+        
+        if (!date) {
+          alert('⚠️ กรุณาเลือกวันที่');
+          return;
+        }
+        
+        const confirmMsg = '⚠️ คำเตือน: การลบข้อมูลไม่สามารถย้อนกลับได้!\\n\\n' +
+                          'Sheet: ' + sheetName + '\\n' +
+                          'ลบข้อมูลก่อน: ' + date + '\\n' +
+                          'เก็บล่าสุด: ' + keepLatest + ' รายการ/คน\\n\\n' +
+                          'แน่ใจหรือไม่?';
+        
+        if (!confirm(confirmMsg)) {
+          return;
+        }
+        
+        google.script.run
+          .withSuccessHandler(onSuccess)
+          .withFailureHandler(onError)
+          .runDeleteOldRecords({
+            sheetName: sheetName,
+            beforeDate: date,
+            keepLatestPerUser: keepLatest
+          });
+      }
+      
+      function onSuccess(result) {
+        alert('✅ สำเร็จ!\\n\\n' + result.message);
+        google.script.host.close();
+      }
+      
+      function onError(error) {
+        alert('❌ เกิดข้อผิดพลาด: ' + error.message);
+      }
+    </script>
+  `;
+  
+  const htmlOutput = HtmlService.createHtmlOutput(html)
+    .setWidth(500)
+    .setHeight(500);
+  SpreadsheetApp.getUi().showModalDialog(htmlOutput, '🗑️ ลบข้อมูลเก่า');
+}
+
+/**
+ * ตั้งค่า API Key
+ */
+function setApiKey() {
+  const ui = SpreadsheetApp.getUi();
+  const result = ui.prompt(
+    '🔑 ตั้งค่า API Key',
+    'กรุณาใส่ API Key สำหรับเชื่อมต่อกับ Web App:\n\n' +
+    '(ควรเป็นรหัสที่ซับซ้อน เช่น: abc123xyz456)',
+    ui.ButtonSet.OK_CANCEL
+  );
+  
+  if (result.getSelectedButton() == ui.Button.OK) {
+    const apiKey = result.getResponseText().trim();
+    if (apiKey) {
+      PropertiesService.getScriptProperties().setProperty('API_KEY', apiKey);
+      ui.alert('✅ ตั้งค่า API Key สำเร็จ!');
+    } else {
+      ui.alert('❌ กรุณาใส่ API Key');
+    }
+  }
+}
+
+/**
+ * แสดง API Key ปัจจุบัน
+ */
+function showCurrentApiKey() {
+  const apiKey = PropertiesService.getScriptProperties().getProperty('API_KEY');
+  const ui = SpreadsheetApp.getUi();
+  
+  if (apiKey) {
+    ui.alert('🔑 API Key ปัจจุบัน', 
+             'API Key: ' + apiKey + '\n\n' +
+             '⚠️ เก็บรักษาไว้เป็นความลับ!',
+             ui.ButtonSet.OK);
+  } else {
+    ui.alert('❌ ยังไม่ได้ตั้งค่า API Key\n\nกรุณาไปที่: 🔐 API Settings → 🔑 ตั้งค่า API Key');
+  }
+}
+
+/**
+ * แสดง Web App URL
+ */
+function showWebAppUrl() {
+  const ui = SpreadsheetApp.getUi();
+  ui.alert('🌐 Web App URL',
+           'คัดลอก URL จากการ Deploy Web App แล้วนำไปใส่ใน Next.js:\n\n' +
+           '1. Extensions → Apps Script\n' +
+           '2. Deploy → New deployment\n' +
+           '3. คัดลอก Web App URL\n' +
+           '4. นำไปใส่ใน .env.local:\n' +
+           '   NEXT_PUBLIC_GAS_API_URL=<URL>\n' +
+           '   NEXT_PUBLIC_GAS_API_KEY=<API_KEY>',
+           ui.ButtonSet.OK);
+}
+
+/**
+ * แสดงคู่มือการใช้งาน
+ */
+function showUserGuide() {
+  const html = `
+    <style>
+      body { font-family: Arial; padding: 20px; line-height: 1.6; }
+      h2 { color: #4285f4; border-bottom: 2px solid #4285f4; padding-bottom: 10px; }
+      h3 { color: #34a853; margin-top: 20px; }
+      .section { background: #f9f9f9; padding: 15px; border-radius: 5px; margin: 15px 0; }
+      code { background: #e8e8e8; padding: 2px 5px; border-radius: 3px; }
+      ul { margin: 10px 0; }
+      li { margin: 5px 0; }
+    </style>
+    <h2>📖 คู่มือการใช้งาน WTH Fitness System</h2>
+    
+    <div class="section">
+      <h3>🚀 การติดตั้งครั้งแรก</h3>
+      <ol>
+        <li>คลิก <strong>⚙️ ตั้งค่าระบบ → 🔧 ตั้งค่าทั้งหมดพร้อมกัน</strong></li>
+        <li>คลิก <strong>🔐 API Settings → 🔑 ตั้งค่า API Key</strong> (ใส่รหัสที่ต้องการ)</li>
+        <li>Deploy Web App และคัดลอก URL</li>
+        <li>นำ URL และ API Key ไปใส่ใน Next.js</li>
+      </ol>
+    </div>
+    
+    <div class="section">
+      <h3>👤 ข้อมูล Admin เริ่มต้น</h3>
+      <ul>
+        <li>📧 Email: <code>admin@wth.ac.th</code></li>
+        <li>🔑 Password: <code>WTH456</code></li>
+        <li>⚠️ ควรเปลี่ยนรหัสผ่านทันทีหลังเข้าระบบ!</li>
+      </ul>
+    </div>
+    
+    <div class="section">
+      <h3>📊 การจัดการข้อมูล</h3>
+      <ul>
+        <li><strong>ดูสถิติการใช้พื้นที่:</strong> ตรวจสอบว่าใช้พื้นที่ไปเท่าไหร่แล้ว</li>
+        <li><strong>Archive ข้อมูลเก่า:</strong> ย้ายข้อมูลเก่าไปเก็บ Sheet แยก</li>
+        <li><strong>ลบข้อมูลซ้ำ:</strong> ลบข้อมูลที่ซ้ำกัน (ตาม ID)</li>
+        <li><strong>ลบข้อมูลเก่า:</strong> ลบข้อมูลก่อนวันที่กำหนด (มีตัวเลือกเก็บล่าสุด)</li>
+      </ul>
+    </div>
+    
+    <div class="section">
+      <h3>⚠️ ข้อควรระวัง</h3>
+      <ul>
+        <li>🔴 <strong>ลบข้อมูลเก่า</strong> - ข้อมูลที่ลบแล้วกู้คืนไม่ได้!</li>
+        <li>🟡 <strong>Archive</strong> - ข้อมูลยังอยู่ แต่อยู่ Sheet แยก</li>
+        <li>🟢 <strong>ดูสถิติ</strong> - ปลอดภัย ดูอย่างเดียว</li>
+        <li>💾 เมื่อใช้พื้นที่ >80% ควร Archive หรือลบข้อมูลเก่า</li>
+      </ul>
+    </div>
+    
+    <div class="section">
+      <h3>💡 เคล็ดลับ</h3>
+      <ul>
+        <li>ตรวจสอบสถิติเป็นประจำทุกเดือน</li>
+        <li>Archive ข้อมูลเก่ากว่า 1 ปีเป็นประจำ</li>
+        <li>เก็บ API Key ไว้เป็นความลับ</li>
+        <li>Backup ข้อมูลสำคัญก่อนลบ</li>
+      </ul>
+    </div>
+    
+    <p style="text-align:center;color:#666;margin-top:30px;">
+      🏋️ WTH Fitness App - ระบบจัดการข้อมูลสมรรถภาพ
+    </p>
+  `;
+  
+  const htmlOutput = HtmlService.createHtmlOutput(html)
+    .setWidth(650)
+    .setHeight(600);
+  SpreadsheetApp.getUi().showModalDialog(htmlOutput, '📖 คู่มือการใช้งาน');
+}
+
+// ===============================================
+// Backend Functions for UI Dialogs
+// ===============================================
+
+function runArchiveOldData(options) {
+  return archiveOldData(options);
+}
+
+function runCleanupDuplicates(sheetName) {
+  return cleanupDuplicates(sheetName);
+}
+
+function runDeleteOldRecords(options) {
+  return deleteOldRecords(options);
+}
+
 const SHEET_NAMES = {
   USERS: "Users",
   CLASSES: "Classes",
@@ -415,6 +885,19 @@ function handleRequest(method, e) {
       // Class Management
       case "deleteClass":
         return respond(requireAuth(token, "instructor", () => deleteClass(payload)));
+
+      // Storage Management
+      case "getSheetStats":
+        return respond(requireAuth(token, "instructor", () => getSheetStats()));
+
+      case "archiveOldData":
+        return respond(requireAuth(token, "instructor", () => archiveOldData(payload)));
+
+      case "cleanupDuplicates":
+        return respond(requireAuth(token, "instructor", () => cleanupDuplicates(payload.sheetName)));
+
+      case "deleteOldRecords":
+        return respond(requireAuth(token, "instructor", () => deleteOldRecords(payload)));
 
       default:
         return respondError(`Unsupported action: ${action}`, 404);
@@ -5009,5 +5492,270 @@ function getTestUnit(testType) {
     step_up: "times",
   };
   return units[testType] || "";
+}
+
+// ===============================================
+// Storage Management Functions
+// ===============================================
+
+/**
+ * Get statistics about sheet usage
+ */
+function getSheetStats() {
+  try {
+    const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+    const sheets = ss.getSheets();
+    const maxCells = 10000000; // Google Sheets limit: 10 million cells
+    
+    let totalCells = 0;
+    const sheetStats = [];
+    
+    sheets.forEach(sheet => {
+      const rowCount = sheet.getMaxRows();
+      const columnCount = sheet.getMaxColumns();
+      const cellCount = rowCount * columnCount;
+      totalCells += cellCount;
+      
+      sheetStats.push({
+        name: sheet.getName(),
+        rowCount: rowCount,
+        columnCount: columnCount,
+        cellCount: cellCount,
+        percentFull: (cellCount / maxCells) * 100
+      });
+    });
+    
+    return {
+      sheets: sheetStats,
+      totalCells: totalCells,
+      maxCells: maxCells,
+      warningThreshold: (totalCells / maxCells) > 0.8 // Warning at 80%
+    };
+  } catch (error) {
+    throw new Error('ไม่สามารถดึงสถิติ Sheet ได้: ' + error.message);
+  }
+}
+
+/**
+ * Archive old data to a separate sheet
+ */
+function archiveOldData(options) {
+  const beforeDate = options.beforeDate ? new Date(options.beforeDate) : null;
+  const sheetNames = options.sheetNames || ['TestResults', 'BodyMeasurements'];
+  
+  if (!beforeDate) {
+    throw new Error('กรุณาระบุวันที่สำหรับ archive');
+  }
+  
+  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+  let totalArchived = 0;
+  
+  // Create archive sheet if not exists
+  const archiveSheetName = 'Archive_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy_MM');
+  let archiveSheet = ss.getSheetByName(archiveSheetName);
+  
+  if (!archiveSheet) {
+    archiveSheet = ss.insertSheet(archiveSheetName);
+    archiveSheet.appendRow(['Archived Date', 'Source Sheet', 'Original Row Data']);
+  }
+  
+  sheetNames.forEach(sheetName => {
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) return;
+    
+    const data = sheet.getDataRange().getValues();
+    const headers = data[0];
+    
+    // Find date column (usually 'recorded_at' or 'created_at')
+    const dateColIndex = headers.findIndex(h => 
+      String(h).toLowerCase().includes('recorded_at') ||
+      String(h).toLowerCase().includes('created_at')
+    );
+    
+    if (dateColIndex === -1) return;
+    
+    const rowsToArchive = [];
+    const rowsToKeep = [headers]; // Keep headers
+    
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      const rowDate = new Date(row[dateColIndex]);
+      
+      if (rowDate < beforeDate) {
+        // Archive this row
+        rowsToArchive.push([
+          new Date(),
+          sheetName,
+          JSON.stringify(row)
+        ]);
+      } else {
+        // Keep this row
+        rowsToKeep.push(row);
+      }
+    }
+    
+    // Write archived rows
+    if (rowsToArchive.length > 0) {
+      archiveSheet.getRange(archiveSheet.getLastRow() + 1, 1, rowsToArchive.length, 3)
+        .setValues(rowsToArchive);
+      totalArchived += rowsToArchive.length;
+      
+      // Clear and rewrite original sheet
+      sheet.clear();
+      sheet.getRange(1, 1, rowsToKeep.length, rowsToKeep[0].length)
+        .setValues(rowsToKeep);
+    }
+  });
+  
+  return {
+    success: true,
+    archivedCount: totalArchived,
+    archiveSheetName: archiveSheetName,
+    message: `Archive ${totalArchived} รายการสำเร็จ`
+  };
+}
+
+/**
+ * Clean up duplicate records
+ */
+function cleanupDuplicates(sheetName) {
+  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+  const sheet = ss.getSheetByName(sheetName);
+  
+  if (!sheet) {
+    throw new Error('ไม่พบ Sheet: ' + sheetName);
+  }
+  
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  
+  // Find unique identifier column (id)
+  const idColIndex = headers.findIndex(h => 
+    String(h).toLowerCase() === 'id'
+  );
+  
+  if (idColIndex === -1) {
+    throw new Error('ไม่พบคอลัมน์ ID สำหรับตรวจสอบข้อมูลซ้ำ');
+  }
+  
+  const seen = new Set();
+  const uniqueRows = [headers];
+  let removedCount = 0;
+  
+  for (let i = 1; i < data.length; i++) {
+    const row = data[i];
+    const identifier = row[idColIndex];
+    
+    if (!seen.has(identifier)) {
+      seen.add(identifier);
+      uniqueRows.push(row);
+    } else {
+      removedCount++;
+    }
+  }
+  
+  // Rewrite sheet with unique rows only
+  if (removedCount > 0) {
+    sheet.clear();
+    sheet.getRange(1, 1, uniqueRows.length, uniqueRows[0].length)
+      .setValues(uniqueRows);
+  }
+  
+  return {
+    success: true,
+    removedCount: removedCount,
+    message: `ลบข้อมูลซ้ำ ${removedCount} รายการสำเร็จ`
+  };
+}
+
+/**
+ * Delete old records with option to keep latest per user
+ */
+function deleteOldRecords(options) {
+  const sheetName = options.sheetName;
+  const beforeDate = new Date(options.beforeDate);
+  const keepLatestPerUser = options.keepLatestPerUser || 0;
+  
+  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+  const sheet = ss.getSheetByName(sheetName);
+  
+  if (!sheet) {
+    throw new Error('ไม่พบ Sheet: ' + sheetName);
+  }
+  
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  
+  // Find columns
+  const dateColIndex = headers.findIndex(h => 
+    String(h).toLowerCase().includes('recorded_at') ||
+    String(h).toLowerCase().includes('created_at')
+  );
+  
+  const userColIndex = headers.findIndex(h => 
+    String(h).toLowerCase() === 'user_id'
+  );
+  
+  if (dateColIndex === -1) {
+    throw new Error('ไม่พบคอลัมน์วันที่');
+  }
+  
+  const rowsToKeep = [headers];
+  let deletedCount = 0;
+  
+  if (keepLatestPerUser > 0 && userColIndex !== -1) {
+    // Group by user and keep latest N records
+    const userRecords = {};
+    
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      const userId = row[userColIndex];
+      const rowDate = new Date(row[dateColIndex]);
+      
+      if (!userRecords[userId]) {
+        userRecords[userId] = [];
+      }
+      
+      userRecords[userId].push({ row: row, date: rowDate });
+    }
+    
+    // Sort each user's records by date (newest first) and keep latest N
+    Object.keys(userRecords).forEach(userId => {
+      const records = userRecords[userId]
+        .sort((a, b) => b.date - a.date)
+        .slice(0, keepLatestPerUser);
+      
+      records.forEach(record => {
+        rowsToKeep.push(record.row);
+      });
+      
+      deletedCount += userRecords[userId].length - records.length;
+    });
+  } else {
+    // Simple date-based deletion
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      const rowDate = new Date(row[dateColIndex]);
+      
+      if (rowDate >= beforeDate) {
+        rowsToKeep.push(row);
+      } else {
+        deletedCount++;
+      }
+    }
+  }
+  
+  // Rewrite sheet
+  if (deletedCount > 0) {
+    sheet.clear();
+    sheet.getRange(1, 1, rowsToKeep.length, rowsToKeep[0].length)
+      .setValues(rowsToKeep);
+  }
+  
+  return {
+    success: true,
+    deletedCount: deletedCount,
+    message: `ลบข้อมูลเก่า ${deletedCount} รายการสำเร็จ`
+  };
 }
 
