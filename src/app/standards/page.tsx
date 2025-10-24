@@ -7,13 +7,15 @@ import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
+import { HelpDialog } from "@/components/ui/help-dialog";
+import { downloadCsv } from "@/lib/utils";
 import { useToast } from "@/providers/toast-provider";
 import { useSession } from "@/providers/session-provider";
 import { api } from "@/lib/api";
 import type { StandardPayload, StandardRow, TestType } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Trash2 } from "lucide-react";
+import { Trash2, HelpCircle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -183,6 +185,37 @@ export default function StandardsPage() {
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
 
+  // ดาวน์โหลด CSV ของเกณฑ์ที่แสดงอยู่ (กรองตามประเภทแล้ว)
+  const handleExportCsv = () => {
+    const rows: StandardRow[] = filteredStandards;
+    const csvRows = rows.map((r) => ({
+      test_type: TEST_TYPE_DETAILS[r.testType].label,
+      gender: genderLabel(r.gender),
+      age_min: r.ageMin,
+      age_max: r.ageMax,
+      category: r.category,
+      min_value: r.minValue ?? "",
+      max_value: r.maxValue ?? "",
+      comparison: r.comparison,
+      audience: r.audience ?? "general",
+    }));
+    downloadCsv(
+      csvRows,
+      [
+        { key: "test_type", label: "ประเภทการทดสอบ" },
+        { key: "gender", label: "เพศ" },
+        { key: "age_min", label: "อายุต่ำสุด" },
+        { key: "age_max", label: "อายุสูงสุด" },
+        { key: "category", label: "หมวดหมู่" },
+        { key: "min_value", label: "Min" },
+        { key: "max_value", label: "Max" },
+        { key: "comparison", label: "รูปแบบ" },
+        { key: "audience", label: "กลุ่มผู้ใช้" },
+      ],
+      `standards-general-${selectedTestType}-th.csv`,
+    );
+  };
+
   const filteredStandards = useMemo(() => {
     const source = data ?? [];
     if (selectedTestType === "all") {
@@ -267,23 +300,69 @@ export default function StandardsPage() {
   return (
     <AppShell
       title="เกณฑ์มาตรฐาน"
-      description="ดูเกณฑ์ประเมินสำหรับการทดสอบสมรรถภาพกายและสัดส่วนร่างกาย"
+      description="เกณฑ์การประเมินสมรรถภาพทางกายตามมาตรฐานกรมพลศึกษา"
       actions={
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={selectedTestType}
-            onChange={(event) => setSelectedTestType(event.target.value as "all" | TestType)}
-            className="min-w-[160px] rounded-full border border-border px-3 py-2 text-sm"
-          >
-            {FILTER_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <Button variant="secondary" onClick={() => router.back()}>
-            กลับ
+        <div className="flex gap-2">
+          <HelpDialog
+            title="คู่มือการใช้งานเกณฑ์มาตรฐาน"
+            content={
+              <div className="space-y-4">
+                <section>
+                  <h3 className="text-lg font-semibold mb-2">📊 เกณฑ์มาตรฐานคืออะไร?</h3>
+                  <p className="text-sm text-muted leading-relaxed">
+                    เกณฑ์มาตรฐานคือค่ามาตรฐานที่ใช้ในการประเมินผลการทดสอบสมรรถภาพทางกาย
+                    จัดทำโดยกรมพลศึกษา แบ่งตามช่วงอายุและเพศ
+                  </p>
+                </section>
+
+                <section>
+                  <h3 className="text-lg font-semibold mb-2">🎯 การใช้งาน</h3>
+                  <ul className="list-disc list-inside space-y-2 text-sm text-muted">
+                    <li>ดูเกณฑ์มาตรฐานทั้งหมด หรือกรองตามประเภทการทดสอบ</li>
+                    <li>ระบบจะใช้เกณฑ์นี้ในการประเมินผลการทดสอบของนักเรียนโดยอัตโนมัติ</li>
+                    <li>อาจารย์สามารถแก้ไขหรือลบเกณฑ์ได้</li>
+                  </ul>
+                </section>
+
+                <section>
+                  <h3 className="text-lg font-semibold mb-2">✏️ การแก้ไขเกณฑ์ (สำหรับอาจารย์)</h3>
+                  <ol className="list-decimal list-inside space-y-2 text-sm text-muted">
+                    <li>คลิกปุ่ม "แก้ไข" ในการ์ดเกณฑ์ที่ต้องการ</li>
+                    <li>เลือกหมวดหมู่ที่ต้องการแก้ไข</li>
+                    <li>ใส่ค่าต่ำสุด (Min) และค่าสูงสุด (Max)</li>
+                    <li>กดปุ่ม "บันทึก"</li>
+                  </ol>
+                </section>
+
+                <section>
+                  <h3 className="text-lg font-semibold mb-2">🗑️ การลบเกณฑ์</h3>
+                  <p className="text-sm text-rose-600 leading-relaxed">
+                    ⚠️ <strong>คำเตือน:</strong> การลบเกณฑ์จะลบทั้งกลุ่มอายุและเพศนั้นๆ
+                    ไม่สามารถกู้คืนได้ กรุณาตรวจสอบให้แน่ใจก่อนลบ
+                  </p>
+                </section>
+
+                <section>
+                  <h3 className="text-lg font-semibold mb-2">💡 เคล็ดลับ</h3>
+                  <ul className="list-disc list-inside space-y-1 text-sm text-muted">
+                    <li>ใช้ตัวกรองด้านบนเพื่อดูเฉพาะการทดสอบที่สนใจ</li>
+                    <li>สีของหมวดหมู่จะช่วยให้มองเห็นระดับได้ง่ายขึ้น</li>
+                  </ul>
+                </section>
+              </div>
+            }
+          />
+          <Button variant="outline" onClick={handleExportCsv} disabled={!filteredStandards?.length}>
+            ส่งออก CSV
           </Button>
+          {canEdit && (
+            <Button
+              variant="secondary"
+              onClick={() => router.push("/standards/manage")}
+            >
+              จัดการเกณฑ์
+            </Button>
+          )}
         </div>
       }
     >

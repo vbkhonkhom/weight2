@@ -11,13 +11,11 @@ import { Badge } from "@/components/ui/badge";
 import { 
   ArrowLeft, 
   Trophy, 
-  Save, 
-  RotateCcw,
   HelpCircle,
-  AlertCircle,
   Plus,
 } from "lucide-react";
 import { ControlledHelpDialog, HelpSection, HelpSteps, HelpList, HelpWarning, HelpTip } from "@/components/ui/help-dialog";
+import { downloadCsv } from "@/lib/utils";
 import { useSession } from "@/providers/session-provider";
 import { useToast } from "@/providers/toast-provider";
 import { api } from "@/lib/api";
@@ -191,19 +189,31 @@ export function AthleteStandardsManagement({ onBack, showBackButton = true }: At
   const toast = useToast();
   const [selectedTestType, setSelectedTestType] = useState<TestType>("bmi");
   const [selectedGender, setSelectedGender] = useState<"male" | "female">("male");
-  const swrKey = session?.token ? ["athlete-standards", session.token] : null;
+  // ใช้ audience='athlete' แบบชัดเจน และเพิ่มเป็นส่วนหนึ่งของ key เพื่อกัน cache ปนกับ general
+  const swrKey = session?.token ? ["standards", "athlete", session.token] : null;
   const { data: standardsData, isLoading, error, mutate } = useSWR(
     swrKey,
-    async ([, token]) => api.listStandards(token, "athlete"),
+    // ดึงเฉพาะเกณฑ์ของกลุ่มนักกีฬาเท่านั้น (backend ถูกแก้ให้ไม่ fallback แล้ว)
+    async ([, , token]) => api.listStandards(token, "athlete"),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const [standards, setStandards] = useState<StandardRow[]>([]);
   useEffect(() => {
     if (standardsData) setStandards(standardsData);
   }, [standardsData]);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [hasChanges, setHasChanges] = useState(false);
   const [helpDialogOpen, setHelpDialogOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [selectedRow, setSelectedRow] = useState<StandardRow | null>(null);
+  const [formState, setFormState] = useState<{
+    category: string;
+    minValue: string;
+    maxValue: string;
+  }>({
+    category: "",
+    minValue: "",
+    maxValue: "",
+  });
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState<{
     testType: TestType;
@@ -233,80 +243,69 @@ export function AthleteStandardsManagement({ onBack, showBackButton = true }: At
     [standards, selectedTestType, selectedGender],
   );
 
-  const handleEdit = (index: number) => {
-    setEditingIndex(index);
+  // เปิด dialog แก้ไข พร้อมเติมค่าเริ่มต้นจากแถวที่เลือก
+  const handleEdit = (row: StandardRow) => {
+    setSelectedRow(row);
+    setFormState({
+      category: row.category,
+      minValue: row.minValue?.toString() ?? "",
+      maxValue: row.maxValue?.toString() ?? "",
+    });
+    setEditOpen(true);
   };
 
-  const handleSave = async () => {
-    setEditingIndex(null);
-    // Persist only changed rows
-    if (!session?.token) {
-      toast.error("กรุณาเข้าสู่ระบบก่อนบันทึกเกณฑ์");
+  // บันทึกค่าที่แก้ไขลง backend โดยบังคับ audience = 'athlete'
+  const handleEditSubmit = async () => {
+    if (!session?.token || !selectedRow) return;
+    const minValue = formState.minValue.trim() === "" ? null : parseFloat(formState.minValue);
+    const maxValue = formState.maxValue.trim() === "" ? null : parseFloat(formState.maxValue);
+    
+    if ((formState.minValue && isNaN(minValue!)) || (formState.maxValue && isNaN(maxValue!))) {
+      toast.error("ค่า Min/Max ต้องเป็นตัวเลข");
       return;
     }
-    const changed = standards.filter((row) => {
-      const orig = standardsData?.find((r) => r.id === row.id);
-      if (!orig) return false;
-      const same =
-        (orig.minValue ?? null) === (row.minValue ?? null) &&
-        (orig.maxValue ?? null) === (row.maxValue ?? null);
-      return !same;
-    });
-    if (changed.length === 0) {
-      setHasChanges(false);
-      return;
-    }
+
     try {
-      for (const row of changed) {
-        await api.updateStandard(session.token, {
-          id: row.id,
-          testType: row.testType,
-          gender: row.gender,
-          ageMin: row.ageMin,
-          ageMax: row.ageMax,
-          category: row.category,
-          minValue: row.minValue ?? null,
-          maxValue: row.maxValue ?? null,
-          comparison: row.comparison,
-          audience: row.audience ?? "athlete",
-        });
-      }
+      await api.updateStandard(session.token, {
+        id: selectedRow.id,
+        testType: selectedRow.testType,
+        gender: selectedRow.gender,
+        ageMin: selectedRow.ageMin,
+        ageMax: selectedRow.ageMax,
+        category: formState.category.trim() || selectedRow.category,
+        minValue,
+        maxValue,
+        comparison: selectedRow.comparison,
+        audience: selectedRow.audience ?? "athlete",
+      });
       await mutate(async () => api.listStandards(session.token, "athlete"), { revalidate: false });
       toast.success("บันทึกเกณฑ์เรียบร้อย");
-      setHasChanges(false);
+      setEditOpen(false);
+      setSelectedRow(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "ไม่สามารถบันทึกได้");
     }
   };
 
-  const handleReset = () => {
-    if (confirm("คุณต้องการยกเลิกการแก้ไขและโหลดข้อมูลล่าสุดใช่หรือไม่?")) {
-      setStandards(standardsData ?? []);
-      setHasChanges(false);
-      setEditingIndex(null);
-    }
+  // เปิด dialog ยืนยันการลบ
+  const handleDeleteClick = (row: StandardRow) => {
+    setSelectedRow(row);
+    setDeleteOpen(true);
   };
 
-  const handleValueChange = (index: number, field: "minValue" | "maxValue", value: string) => {
-    const newStandards = [...standards];
-    const actualIndex = standards.findIndex(
-      (s, i) =>
-        i === index &&
-        s.testType === selectedTestType &&
-        s.gender === selectedGender
-    );
-    
-    if (actualIndex !== -1) {
-      newStandards[actualIndex] = {
-        ...newStandards[actualIndex],
-        [field]: value === "" ? null : parseFloat(value),
-      };
-      setStandards(newStandards);
-      setHasChanges(true);
+  // ลบแถวที่เลือกแล้วรีเฟรชรายการ (เฉพาะของนักกีฬา)
+  const handleDeleteConfirm = async () => {
+    if (!session?.token || !selectedRow) return;
+    try {
+      await api.deleteStandard(session.token, selectedRow.id);
+      await mutate(async () => api.listStandards(session.token, "athlete"), { revalidate: false });
+      toast.success("ลบเกณฑ์เรียบร้อย");
+      setDeleteOpen(false);
+      setSelectedRow(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "ไม่สามารถลบได้");
     }
   };
-
-  const saveToFile = handleSave;
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -389,28 +388,43 @@ export function AthleteStandardsManagement({ onBack, showBackButton = true }: At
             <Plus className="mr-2 h-4 w-4" />
             เพิ่มเกณฑ์
           </Button>
-          <Button variant="outline" onClick={handleReset} disabled={!hasChanges}>
-            <RotateCcw className="mr-2 h-4 w-4" />
-            รีเซ็ต
-          </Button>
-          <Button onClick={saveToFile} disabled={!hasChanges}>
-            <Save className="mr-2 h-4 w-4" />
-            บันทึกการเปลี่ยนแปลง
+          {/* ส่งออก CSV ของเกณฑ์นักกีฬาตามตัวกรองปัจจุบัน */}
+          <Button
+            variant="outline"
+            onClick={() => {
+              const csvRows = filteredStandards.map((r) => ({
+                test_type: TEST_TYPE_DETAILS[r.testType].label,
+                gender: genderLabel(r.gender),
+                age_min: r.ageMin,
+                age_max: r.ageMax,
+                category: r.category,
+                min_value: r.minValue ?? "",
+                max_value: r.maxValue ?? "",
+                comparison: r.comparison,
+                audience: r.audience ?? "athlete",
+              }));
+              downloadCsv(
+                csvRows,
+                [
+                  { key: "test_type", label: "ประเภทการทดสอบ" },
+                  { key: "gender", label: "เพศ" },
+                  { key: "age_min", label: "อายุต่ำสุด" },
+                  { key: "age_max", label: "อายุสูงสุด" },
+                  { key: "category", label: "หมวดหมู่" },
+                  { key: "min_value", label: "Min" },
+                  { key: "max_value", label: "Max" },
+                  { key: "comparison", label: "รูปแบบ" },
+                  { key: "audience", label: "กลุ่มผู้ใช้" },
+                ],
+                `standards-athlete-${selectedTestType}-${selectedGender}-th.csv`,
+              );
+            }}
+            disabled={!filteredStandards.length}
+          >
+            ส่งออก CSV
           </Button>
         </div>
       </div>
-
-      {/* Warning if has unsaved changes */}
-      {hasChanges && (
-        <Card className="border-amber-200 bg-amber-50">
-          <CardContent className="flex items-center gap-3 p-4">
-            <AlertCircle className="h-5 w-5 text-amber-600" />
-            <p className="text-sm text-amber-900">
-              <strong>มีการเปลี่ยนแปลงที่ยังไม่บันทึก</strong> - อย่าลืมกดปุ่ม "บันทึกการเปลี่ยนแปลง"
-            </p>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Filters */}
       <Card className="rounded-3xl border border-border/60 bg-surface">
@@ -466,8 +480,6 @@ export function AthleteStandardsManagement({ onBack, showBackButton = true }: At
             </div>
           ) : (
             filteredStandards.map((row, index) => {
-              const globalIndex = standards.findIndex((s) => s === row);
-              const isEditing = editingIndex === globalIndex;
               const unit = TEST_TYPE_DETAILS[row.testType].unit;
               return (
                 <div
@@ -477,44 +489,26 @@ export function AthleteStandardsManagement({ onBack, showBackButton = true }: At
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-semibold">{row.category}</p>
-                      {!isEditing ? (
-                        <p className="text-xs opacity-80">{formatRange(row, unit)}</p>
-                      ) : (
-                        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <div className="space-y-1">
-                            <Label htmlFor={`min-${globalIndex}`}>ค่าต่ำสุด (Min)</Label>
-                            <Input
-                              id={`min-${globalIndex}`}
-                              type="number"
-                              step="0.1"
-                              value={row.minValue ?? ""}
-                              onChange={(e) => handleValueChange(globalIndex, "minValue", e.target.value)}
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label htmlFor={`max-${globalIndex}`}>ค่าสูงสุด (Max)</Label>
-                            <Input
-                              id={`max-${globalIndex}`}
-                              type="number"
-                              step="0.1"
-                              value={row.maxValue ?? ""}
-                              onChange={(e) => handleValueChange(globalIndex, "maxValue", e.target.value)}
-                            />
-                          </div>
-                          <div className="col-span-full text-xs opacity-80">
-                            ประเภท: {row.comparison === "range" ? "ช่วง (Range)" : "เกณฑ์ (Threshold)"}
-                          </div>
-                        </div>
-                      )}
+                      <p className="text-xs opacity-80">{formatRange(row, unit)}</p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant={isEditing ? "primary" : "outline"}
-                      onClick={() => (isEditing ? handleSave() : handleEdit(globalIndex))}
-                      className="shrink-0 rounded-full"
-                    >
-                      {isEditing ? "บันทึก" : "แก้ไข"}
-                    </Button>
+                    <div className="flex gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleEdit(row)}
+                        className="rounded-full"
+                      >
+                        แก้ไข
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleDeleteClick(row)}
+                        className="rounded-full text-rose-600 hover:bg-rose-50"
+                      >
+                        ลบ
+                      </Button>
+                    </div>
                   </div>
                 </div>
               );
@@ -604,6 +598,90 @@ export function AthleteStandardsManagement({ onBack, showBackButton = true }: At
         title="คู่มือจัดการเกณฑ์นักกีฬา"
         content={HelpContent}
       />
+
+      {/* Edit Standard Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>แก้ไขเกณฑ์มาตรฐานนักกีฬา</DialogTitle>
+            <DialogDescription>
+              แก้ไขค่าเกณฑ์ที่ใช้ในการประเมินสมรรถภาพของนักกีฬา
+            </DialogDescription>
+          </DialogHeader>
+          {selectedRow && (
+            <div className="space-y-4">
+              <div className="rounded-lg bg-muted p-3">
+                <p className="text-sm text-muted-foreground">
+                  <strong>ประเภท:</strong> {TEST_TYPE_DETAILS[selectedRow.testType].label} ({genderLabel(selectedRow.gender)})
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  <strong>ช่วงอายุ:</strong> {selectedRow.ageMin}-{selectedRow.ageMax} ปี
+                </p>
+              </div>
+              <div>
+                <Label className="mb-1 block text-sm">หมวดหมู่</Label>
+                <Input 
+                  value={formState.category} 
+                  onChange={(e) => setFormState(p => ({ ...p, category: e.target.value }))}
+                  placeholder="เช่น ดีเยี่ยม, ดี, พอใช้"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label className="mb-1 block text-sm">ค่าต่ำสุด (Min)</Label>
+                  <Input 
+                    type="number"
+                    step="0.1"
+                    value={formState.minValue} 
+                    onChange={(e) => setFormState(p => ({ ...p, minValue: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-sm">ค่าสูงสุด (Max)</Label>
+                  <Input 
+                    type="number"
+                    step="0.1"
+                    value={formState.maxValue} 
+                    onChange={(e) => setFormState(p => ({ ...p, maxValue: e.target.value }))}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="secondary" onClick={() => setEditOpen(false)}>
+              ยกเลิก
+            </Button>
+            <Button onClick={handleEditSubmit}>บันทึก</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>ยืนยันการลบ</DialogTitle>
+            <DialogDescription>
+              คุณแน่ใจหรือไม่ว่าต้องการลบเกณฑ์นี้? การกระทำนี้ไม่สามารถย้อนกลับได้
+            </DialogDescription>
+          </DialogHeader>
+          {selectedRow && (
+            <div className="rounded-lg bg-rose-50 border border-rose-200 p-3">
+              <p className="text-sm font-medium text-rose-900">{selectedRow.category}</p>
+              <p className="text-xs text-rose-700">
+                {TEST_TYPE_DETAILS[selectedRow.testType].label} - {genderLabel(selectedRow.gender)} ({selectedRow.ageMin}-{selectedRow.ageMax} ปี)
+              </p>
+            </div>
+          )}
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="secondary" onClick={() => setDeleteOpen(false)}>
+              ยกเลิก
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteConfirm}>ลบเกณฑ์</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

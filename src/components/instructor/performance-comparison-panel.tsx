@@ -15,6 +15,7 @@ import {
   type ComparisonFilters,
 } from "@/lib/instructor-analytics";
 import { cn } from "@/lib/utils";
+import { HelpDialog, HelpSection, HelpList, HelpTip } from "@/components/ui/help-dialog";
 
 interface PerformanceComparisonPanelProps {
   snapshots: ClassSnapshot[];
@@ -92,6 +93,33 @@ export function PerformanceComparisonPanel({
     return values.length > 0 ? Math.max(...values) : 0;
   }, [comparisonRows]);
 
+  // เนื้อหาคู่มือสำหรับผู้สอน: อธิบายวิธีใช้หน้าการเปรียบเทียบชั้นเรียน
+  const helpContent = (
+    <>
+      <HelpSection title="ภาพรวม">
+        <p className="text-sm text-muted">
+          หน้านี้ใช้เปรียบเทียบผลการประเมินระหว่างหลายชั้นเรียน พร้อมตัวกรองเพศและช่วงอายุ และสามารถส่งออก CSV/PDF ได้
+        </p>
+      </HelpSection>
+      <HelpSection title="วิธีใช้งาน">
+        <HelpList
+          items={[
+            "เลือกชั้นเรียนทางซ้ายเพื่อเพิ่มเข้าเปรียบเทียบได้หลายชั้น",
+            "ตั้งค่าตัวกรองเพศและช่วงอายุเพื่อจำกัดกลุ่มข้อมูล",
+            "แถบสีน้ำเงินคือคะแนนเฉลี่ยของชั้นเรียน ส่วนเส้นกรอบประคือค่า Benchmark",
+            "กดส่งออก CSV หรือ PDF เพื่อดาวน์โหลดผลลัพธ์",
+          ]}
+        />
+      </HelpSection>
+      <HelpSection title="Benchmark คืออะไร?">
+        <p className="text-sm text-muted">
+          Benchmark คือค่ามาตรฐานเป้าหมายที่ใช้เทียบกับผลเฉลี่ยจริง เพื่อดูว่าชั้นเรียนอยู่ในระดับใดเมื่อเทียบกับเกณฑ์ที่ตั้งไว้
+        </p>
+        <HelpTip>ถ้าคะแนนเฉลี่ยยาวถึงหรือเกินเส้น Benchmark แปลว่าชั้นเรียนนั้นถึงเป้าหมายแล้ว</HelpTip>
+      </HelpSection>
+    </>
+  );
+
   return (
     <Card>
       <CardHeader className="space-y-2 md:flex md:items-center md:justify-between">
@@ -104,6 +132,8 @@ export function PerformanceComparisonPanel({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {/* ปุ่มเปิดคู่มือหน้าเปรียบเทียบชั้นเรียน */}
+          <HelpDialog title="คู่มือการเปรียบเทียบระหว่างชั้นเรียน" content={helpContent} />
           <Button
             variant="secondary"
             size="sm"
@@ -251,8 +281,8 @@ export function PerformanceComparisonPanel({
                           style={{ width: `${benchmarkPercentage}%` }}
                         />
                       </div>
-                      <div className="mt-1 flex justify-between text-[11px] text-muted">
-                        <span>คะแนนเฉลี่ย</span>
+                      {/* ลบป้าย "คะแนนเฉลี่ย" ตามคำขอ และคงไว้เฉพาะ Benchmark ทางขวา */}
+                      <div className="mt-1 flex justify-end text-[11px] text-muted">
                         <span>Benchmark {row.benchmarkOverallScore?.toFixed(1) ?? "-"}</span>
                       </div>
                     </div>

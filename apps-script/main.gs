@@ -39,6 +39,14 @@ function onOpen() {
     .addSeparator()
     .addItem('❓ คู่มือการใช้งาน', 'showUserGuide')
     .addToUi();
+    ui.createMenu("WTH Admin")
+      .addItem("① First-time Setup (headers + admin + standards)", "runFirstTimeSetupAll")
+      .addItem("② Upgrade user_full_name columns", "upgradeSheetsAddUserFullName")
+      .addSeparator()
+      .addItem("③ Seed Demo – Basic (หลายคลาส)", "populateWithSampleData")
+      .addItem("③ Seed Demo – Full Coverage", "populateDemoFullCoverage")
+      .addItem("④ Seed Athlete Standards (เพิ่มเกณฑ์นักกีฬา)", "seedAthleteStandards")
+      .addToUi();
 }
 
 // ===============================================
@@ -1375,6 +1383,33 @@ function createClassRosterSheet(klass, rosterEntries) {
   sheet.setFrozenRows(1);
   sheet.autoResizeColumns(1, CLASS_ROSTER_HEADERS.length);
 
+  // ตั้งค่า Data Validation และรูปแบบวันที่ให้ใช้งานง่าย
+  try {
+    const genderCol = CLASS_ROSTER_HEADERS.indexOf("gender") + 1; // 1-based
+    const birthdateCol = CLASS_ROSTER_HEADERS.indexOf("birthdate") + 1;
+
+    if (genderCol > 0) {
+      const genderRule = SpreadsheetApp.newDataValidation()
+        // รองรับทั้งภาษาไทยและอังกฤษ เพื่อความยืดหยุ่นในการกรอก
+        .requireValueInList(["ชาย", "หญิง", "male", "female"], true)
+        .setAllowInvalid(false)
+        .setHelpText("เลือกเพศ: ชาย/หญิง (ระบบจะบันทึกเป็น male/female)")
+        .build();
+      sheet
+        .getRange(2, genderCol, sheet.getMaxRows() - 1, 1)
+        .setDataValidation(genderRule);
+    }
+
+    if (birthdateCol > 0) {
+      // กำหนดให้เป็นรูปแบบวันที่ ISO เพื่อให้ export CSV ตรงตามที่ Frontend คาดหวัง
+      sheet
+        .getRange(2, birthdateCol, sheet.getMaxRows() - 1, 1)
+        .setNumberFormat("yyyy-mm-dd");
+    }
+  } catch (e) {
+    Logger.log("Failed to set validations for roster sheet: " + e.message);
+  }
+
   const tz = Session.getScriptTimeZone() || "Asia/Bangkok";
   const createdAt = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm");
   const instructions = [
@@ -1444,10 +1479,11 @@ function createRosterTemplate(user, input) {
 
   sheet.appendRow(headers);
 
+  // ตัวอย่างใช้ "ชาย/หญิง" เพื่อสื่อว่ากรอกภาษาไทยได้ ระบบจะแปลงเป็นอังกฤษให้ตอนนำเข้า
   const sampleRows = [
-    ["65012345", "สมชาย", "ใจดี", "somchai@example.com", "male", "2004-01-15"],
-    ["65012346", "สมหญิง", "สวยงาม", "somying@example.com", "female", "2005-03-22"],
-    ["65012347", "วิทยา", "เก่งมาก", "", "male", "2004-07-08"],
+    ["65012345", "สมชาย", "ใจดี", "somchai@example.com", "ชาย", "2004-01-15"],
+    ["65012346", "สมหญิง", "สวยงาม", "somying@example.com", "หญิง", "2005-03-22"],
+    ["65012347", "วิทยา", "เก่งมาก", "", "ชาย", "2004-07-08"],
   ];
   sheet.getRange(2, 1, sampleRows.length, headers.length).setValues(sampleRows);
 
@@ -1458,6 +1494,31 @@ function createRosterTemplate(user, input) {
     .setFontWeight("bold")
     .setHorizontalAlignment("center");
   sheet.autoResizeColumns(1, headers.length);
+
+  // เพิ่ม Data Validation และ Calendar picker ให้กับ Template เช่นกัน
+  try {
+    const genderCol = headers.indexOf("gender") + 1;
+    const birthdateCol = headers.indexOf("birthdate") + 1;
+
+    if (genderCol > 0) {
+      const genderRule = SpreadsheetApp.newDataValidation()
+        .requireValueInList(["ชาย", "หญิง", "male", "female"], true)
+        .setAllowInvalid(false)
+        .setHelpText("เลือกเพศ: ชาย/หญิง (ระบบจะบันทึกเป็น male/female)")
+        .build();
+      sheet
+        .getRange(2, genderCol, sheet.getMaxRows() - 1, 1)
+        .setDataValidation(genderRule);
+    }
+
+    if (birthdateCol > 0) {
+      sheet
+        .getRange(2, birthdateCol, sheet.getMaxRows() - 1, 1)
+        .setNumberFormat("yyyy-mm-dd");
+    }
+  } catch (e) {
+    Logger.log("Failed to set validations for roster template: " + e.message);
+  }
 
   const instructions = [
     "กรุณากรอกข้อมูลตามหัวตารางและอย่าเปลี่ยนชื่อหัวตาราง",
@@ -1526,6 +1587,28 @@ function importStudents(user, input) {
   const defaultEmailDomain =
     getProperty("STUDENT_EMAIL_DOMAIN") || "student.wth.ac.th";
 
+  // helper: normalize gender and birthdate
+  function normalizeGender(value) {
+    const v = String(value || "").trim().toLowerCase();
+    if (v === "ชาย" || v === "male" || v === "m") return "male";
+    if (v === "หญิง" || v === "female" || v === "f") return "female";
+    return ""; // unknown
+  }
+
+  function normalizeBirthdate(value) {
+    const v = String(value || "").trim();
+    if (!v) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v; // already ISO
+    const m = v.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    if (m) {
+      const dd = ("0" + m[1]).slice(-2);
+      const mm = ("0" + m[2]).slice(-2);
+      const yyyy = m[3].length === 2 ? (parseInt(m[3], 10) > 50 ? "19" + m[3] : "20" + m[3]) : m[3];
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    return v; // fallback as-is
+  }
+
   students.forEach((student, index) => {
     const { studentId, firstName, lastName, email, gender, birthdate } = student;
     const rowNumber = index + 1;
@@ -1563,8 +1646,8 @@ function importStudents(user, input) {
       firstName: firstName.toString().trim(),
       lastName: lastName.toString().trim(),
       email: resolvedEmail,
-      gender: (gender && gender.toString().trim()) || "ไม่ระบุ",
-      birthdate: (birthdate && birthdate.toString().trim()) || "2000-01-01",
+      gender: normalizeGender(gender) || "ไม่ระบุ",
+      birthdate: normalizeBirthdate(birthdate) || "2000-01-01",
       password: tempPassword,
     });
     batchEmails.add(emailKey);
@@ -2089,9 +2172,17 @@ function calculateAge(birthdate) {
   return age;
 }
 
+/**
+ * ดึงรายการเกณฑ์มาตรฐาน (Standards) ตามกลุ่มผู้ใช้งาน (audience)
+ * - เปลี่ยนพฤติกรรม: "ตัดการ fallback" กลับไปที่ general เมื่อขอ athlete แล้วไม่มีข้อมูล
+ *   เพื่อไม่ให้หน้า "จัดการเกณฑ์นักกีฬา" แสดงข้อมูลของ general โดยไม่ได้ตั้งใจ
+ * - ถ้าไม่มี audience ส่งมา จะคืนทั้งหมด (คงพฤติกรรมเดิมสำหรับจุดอื่น ๆ)
+ */
 function listStandards(audience) {
   const sheet = getSheet(SHEET_NAMES.STANDARDS);
   const rows = readRows(sheet, HEADERS.Standards);
+
+  // map คอลัมน์จากชีตให้เป็นโครงสร้างที่ frontend ใช้
   const mapped = rows.map((row) => ({
     id: row.id,
     testType: row.test_type,
@@ -2102,17 +2193,17 @@ function listStandards(audience) {
     minValue: row.min_value === "" ? null : Number(row.min_value),
     maxValue: row.max_value === "" ? null : Number(row.max_value),
     comparison: row.comparison || "range",
+    // ถ้าไม่มีค่า ให้ถือเป็น "general" (ใช้สำหรับหน้าเกณฑ์ทั่วไป)
     audience: row.audience || "general",
   }));
 
+  // ถ้าไม่ได้ระบุ audience ให้คืนทั้งหมด (ใช้งานบางจุดที่ต้องการรายการรวม)
   if (!audience) return mapped;
 
-  const filtered = mapped.filter((r) => (r.audience || "general") === audience);
-  if (filtered.length === 0 && audience === "athlete") {
-    // Fallback to general if no athlete-specific rows yet
-    return mapped.filter((r) => (r.audience || "general") === "general");
-  }
-  return filtered;
+  // กรองแบบเข้มงวด: ต้องตรงกับ audience ที่ขอเท่านั้น
+  // หมายเหตุ: ไม่ fallback ไปยัง "general" เพื่อไม่ให้ athlete เห็นข้อมูล general
+  const desired = String(audience).toLowerCase();
+  return mapped.filter((r) => (r.audience || "general").toLowerCase() === desired);
 }
 
 function createStandard(user, standardData) {
@@ -2426,6 +2517,65 @@ function initializeStandards() {
   if (rows.length) {
     sheet.getRange(2, 1, rows.length, HEADERS.Standards.length).setValues(rows);
   }
+}
+
+/**
+ * เติม "เกณฑ์นักกีฬา" (audience = 'athlete') จาก STANDARD_DATA โดยทำให้เข้มงวดขึ้นเล็กน้อย
+ * หลักการแบบง่าย:
+ * - ถ้า band มีทั้ง min และ max (ช่วง): จะ "บีบช่วง" เข้าด้านในข้างละ 5% (รวมแคบลง ~10%)
+ * - ถ้าเป็น threshold (มี min อย่างเดียว หรือ max อย่างเดียว): คงเดิม (ไม่ปรับ) เพื่อเลี่ยงการทับซ้อนผิดพลาด
+ * การทำงานถูกออกแบบให้ไม่ซ้ำซ้อน: ถ้าพบว่าในชีตมี audience='athlete' แล้ว จะไม่ทำซ้ำอีก
+ */
+function seedAthleteStandards() {
+  const sheet = getSheet(SHEET_NAMES.STANDARDS);
+  ensureSheetHasHeaders(sheet, HEADERS.Standards);
+
+  // อ่านข้อมูลเดิมเพื่อตรวจว่ามี athlete อยู่แล้วหรือยัง
+  const existing = readRows(sheet, HEADERS.Standards);
+  const hasAthlete = existing.some((r) => (r.audience || "general") === "athlete");
+  if (hasAthlete) {
+    try { SpreadsheetApp.getActive().toast("พบเกณฑ์นักกีฬาอยู่แล้ว – ข้ามการ seed"); } catch (_) {}
+    Logger.log("[seedAthleteStandards] Skip: athlete standards already exist.");
+    return;
+  }
+
+  const tightenRange = (min, max) => {
+    if (min == null || max == null) return { min, max };
+    const width = Number(max) - Number(min);
+    if (!isFinite(width) || width <= 0) return { min, max };
+    const newMin = roundNumber(Number(min) + width * 0.05, 2); // บีบเข้ามา 5%
+    const newMax = roundNumber(Number(max) - width * 0.05, 2); // บีบเข้ามา 5%
+    // ป้องกันชนกันกลับด้าน
+    if (newMin >= newMax) return { min, max };
+    return { min: newMin, max: newMax };
+  };
+
+  const rows = [];
+  STANDARD_DATA.forEach((entry) => {
+    entry.bands.forEach((band) => {
+      const { min, max } = tightenRange(band.min, band.max);
+      rows.push([
+        generateId(),
+        entry.testType,
+        entry.gender, // 'male' | 'female'
+        entry.ageMin,
+        entry.ageMax,
+        band.category,
+        min == null ? "" : min,
+        max == null ? "" : max,
+        min != null && max != null ? "range" : "threshold",
+        "athlete",
+      ]);
+    });
+  });
+
+  if (rows.length) {
+    const startRow = sheet.getLastRow() + 1;
+    sheet.getRange(startRow, 1, rows.length, HEADERS.Standards.length).setValues(rows);
+  }
+
+  try { SpreadsheetApp.getActive().toast("Seed Athlete Standards สำเร็จ"); } catch (_) {}
+  Logger.log(`[seedAthleteStandards] Inserted ${rows.length} rows for audience=athlete.`);
 }
 
 /**

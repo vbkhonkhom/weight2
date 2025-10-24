@@ -36,22 +36,19 @@ type NavItem = {
   roles?: Array<"student" | "instructor">;
 };
 
+// ลด Navigation ให้เหลือแค่เมนูหลักๆ ที่จำเป็น - เพื่อความเรียบง่าย
 const BASE_NAV: Record<"student" | "instructor", NavItem[]> = {
   student: [
-    { href: "/dashboard", label: "ภาพรวม", icon: LayoutDashboard },
+    { href: "/dashboard", label: "หน้าหลัก", icon: LayoutDashboard },
     { href: "/dashboard/tests", label: "บันทึกผล", icon: ClipboardList },
-    { href: "/tests/body-measurements", label: "สัดส่วนร่างกาย", icon: Dumbbell },
-    { href: "/comparison", label: "เปรียบเทียบผล", icon: BarChart3 },
-    { href: "/standards", label: "เกณฑ์มาตรฐาน", icon: GraduationCap },
+    { href: "/standards", label: "ดูเกณฑ์", icon: GraduationCap },
   ],
   instructor: [
-    { href: "/dashboard", label: "ภาพรวม", icon: LayoutDashboard },
+    { href: "/dashboard", label: "หน้าหลัก", icon: LayoutDashboard },
     { href: "/classes", label: "จัดการชั้นเรียน", icon: Users },
-    { href: "/instructor/reports", label: "รายงานและสถิติ", icon: FileBarChart },
-    { href: "/instructor/storage", label: "จัดการพื้นที่เก็บข้อมูล", icon: Database },
-    { href: "/standards", label: "เกณฑ์มาตรฐาน", icon: Ruler },
-    { href: "/instructor/manage-sports", label: "จัดการประเภทกีฬา", icon: Dumbbell },
-    { href: "/instructor/athlete-standards", label: "เกณฑ์มาตรฐานนักกีฬา", icon: Trophy },
+    { href: "/instructor/reports", label: "รายงาน", icon: FileBarChart },
+    { href: "/standards", label: "เกณฑ์ทั่วไป", icon: Ruler },
+    { href: "/instructor/athlete-standards", label: "เกณฑ์นักกีฬา", icon: Trophy },
   ],
 };
 
@@ -79,13 +76,13 @@ export function AppShell({
           key={item.href}
           href={item.href}
           className={cn(
-            "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200 text-left",
+            "flex w-full items-center gap-4 rounded-xl px-5 py-4 text-base font-medium transition-all duration-200 text-left",
             isActive
               ? "bg-gradient-to-r from-accent/15 to-accent-light/15 text-accent border border-accent/20 shadow-sm"
               : "text-muted hover:bg-accent/10 hover:text-primary hover:shadow-sm",
           )}
         >
-          <Icon className="h-5 w-5" />
+          <Icon className="h-6 w-6" />
           <span>{item.label}</span>
         </Link>
       );
@@ -96,13 +93,13 @@ export function AppShell({
         key={item.href}
         href={item.href}
         className={cn(
-          "flex flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-[0.7rem] font-medium transition-all duration-200 min-h-[60px]",
+          "flex flex-1 flex-col items-center justify-center gap-2 rounded-xl px-3 py-4 text-xs font-medium transition-all duration-200 min-h-[72px]",
           isActive
             ? "bg-gradient-to-r from-accent/15 to-accent-light/15 text-accent border border-accent/20 shadow-sm"
             : "text-muted hover:bg-accent/10 hover:text-primary",
         )}
       >
-        <Icon className="h-5 w-5" />
+        <Icon className="h-6 w-6" />
         <span className="text-center leading-tight">{item.label}</span>
       </Link>
     );

@@ -10,6 +10,9 @@ import { useGlobalLoading } from "@/providers/loading-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyStateEnhanced } from "@/components/ui/empty-state-enhanced";
+import { LoadingState } from "@/components/ui/loading-spinner";
+import { OnboardingTour, useOnboarding } from "@/components/ui/onboarding-tour";
 import { useToast } from "@/providers/toast-provider";
 import { ResultTable } from "@/components/dashboard/result-table";
 import { EvaluationBadge } from "@/components/ui/badge";
@@ -89,43 +92,44 @@ interface TestCardConfig {
   rawDecimals?: number;
 }
 
+// ปรับชื่อให้เข้าใจง่ายสำหรับคนไม่คุ้นเทค
 const TEST_CARD_CONFIG: TestCardConfig[] = [
   {
     test: "bmi",
-    title: "วัด BMI",
-    subtitle: "ดัชนีมวลกาย",
+    title: "ดัชนีมวลกาย",
+    subtitle: "BMI",
     icon: "⚖️",
-    iconGradient: "from-accent/20 to-accent-light/20",
-    hoverBorder: "hover:border-accent/20",
-    unit: "kg/m²",
-    decimals: 2,
+    iconGradient: "from-blue-500/20 to-blue-600/20",
+    hoverBorder: "hover:border-blue-500/20",
+    unit: "",
+    decimals: 1,
   },
   {
     test: "sit_and_reach",
     title: "ความยืดหยุ่น",
-    subtitle: "Sit and Reach",
-    icon: "🤸‍♂️",
-    iconGradient: "from-success/20 to-emerald-400/20",
-    hoverBorder: "hover:border-success/20",
+    subtitle: "นั่งงอตัว",
+    icon: "🤸",
+    iconGradient: "from-green-500/20 to-green-600/20",
+    hoverBorder: "hover:border-green-500/20",
     unit: "ซม.",
-    decimals: 1,
+    decimals: 0,
   },
   {
     test: "hand_grip",
-    title: "กำลังกล้ามเนื้อ",
-    subtitle: "Hand Grip",
+    title: "แรงบีบมือ",
+    subtitle: "กำลังกล้ามเนื้อ",
     icon: "💪",
-    iconGradient: "from-error/20 to-red-500/20",
-    hoverBorder: "hover:border-error/20",
-    unit: "ต่อกก.",
-    decimals: 2,
+    iconGradient: "from-red-500/20 to-red-600/20",
+    hoverBorder: "hover:border-red-500/20",
+    unit: "",
+    decimals: 1,
     rawUnit: "กก.",
-    rawDecimals: 1,
+    rawDecimals: 0,
   },
   {
     test: "chair_stand",
-    title: "ความทนทานกล้ามเนื้อ",
-    subtitle: "Chair Stand",
+    title: "ลุกยืนนั่ง",
+    subtitle: "ความทนทาน",
     icon: "🪑",
     iconGradient: "from-purple-500/20 to-purple-600/20",
     hoverBorder: "hover:border-purple-500/20",
@@ -134,11 +138,11 @@ const TEST_CARD_CONFIG: TestCardConfig[] = [
   },
   {
     test: "step_up",
-    title: "ความอดทนระบบไหลเวียน",
-    subtitle: "Step Up",
-    icon: "🏃‍♀️",
-    iconGradient: "from-warning/20 to-orange-500/20",
-    hoverBorder: "hover:border-warning/20",
+    title: "ขึ้นลงบันได",
+    subtitle: "ความอดทน",
+    icon: "🏃",
+    iconGradient: "from-orange-500/20 to-orange-600/20",
+    hoverBorder: "hover:border-orange-500/20",
     unit: "ครั้ง",
     decimals: 0,
   },
@@ -172,6 +176,7 @@ function StudentDashboard({
 }) {
   const router = useRouter();
   const { showLoading, hideLoading } = useGlobalLoading();
+  const { hasSeenTour, markAsComplete } = useOnboarding("student_dashboard");
 
   const token = session?.token;
 
@@ -252,43 +257,7 @@ function StudentDashboard({
     });
   }, [latestByTest]);
 
-  const progressInsights = useMemo(() => {
-    if (!dashboardData?.historyByTest) return [] as Array<{ test: TestType; change: number; latest: TestResult; previous: TestResult }>;
-    const insights: Array<{ test: TestType; change: number; latest: TestResult; previous: TestResult }> = [];
-    (Object.keys(dashboardData.historyByTest) as TestType[]).forEach((test) => {
-      const history = dashboardData.historyByTest?.[test];
-      if (!history || history.length < 2) return;
-      const sorted = [...history].sort(
-        (a, b) => getValidTime(b.recordedAt) - getValidTime(a.recordedAt)
-      );
-      const [latest, previous] = sorted;
-      const latestValue = Number(latest.derivedValue ?? latest.value);
-      const previousValue = Number(previous.derivedValue ?? previous.value);
-      if (Number.isNaN(latestValue) || Number.isNaN(previousValue)) return;
-      const change = latestValue - previousValue;
-      if (change === 0) return;
-      insights.push({ test, change, latest, previous });
-    });
-    return insights.sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 3);
-  }, [dashboardData?.historyByTest]);
-
-  const focusAreas = useMemo(() => {
-    const items: Array<{ test: TestType; latest?: TestResult; type: "missing" | "improve" }> = [];
-    STUDENT_TEST_ORDER.forEach((test) => {
-      const latest = latestByTest[test];
-      if (!latest) {
-        items.push({ test, type: "missing" });
-        return;
-      }
-      const evaluation = String(latest.evaluation || "");
-      const normalized = evaluation.toLowerCase();
-      const keywords = ["ต่ำ", "ต่ำมาก", "ต้องปรับปรุง", "poor", "below"];
-      if (keywords.some((keyword) => normalized.includes(keyword))) {
-        items.push({ test, latest, type: "improve" });
-      }
-    });
-    return items.slice(0, 3);
-  }, [latestByTest]);
+  // ลบ progressInsights และ focusAreas ที่ซับซ้อน - ไม่จำเป็นสำหรับผู้ใช้ทั่วไป
 
   const handleNavigateToTest = useCallback(
     (testType: TestType) => {
@@ -305,6 +274,7 @@ function StudentDashboard({
     router.push("/standards");
   }, [router]);
 
+  // ทำ nextActions ให้เรียบง่าย - แค่ปุ่มหลักๆ ที่จำเป็น
   const nextActions = useMemo(() => {
     const actions: Array<{
       title: string;
@@ -313,49 +283,31 @@ function StudentDashboard({
       onClick: () => void;
     }> = [];
 
-    testsNeedingUpdate.forEach((test) => {
+    // แสดงแค่ 2 tests ที่ต้องอัปเดต
+    testsNeedingUpdate.slice(0, 2).forEach((test) => {
       const latest = latestByTest[test];
       if (!latest) {
         actions.push({
           title: `ยังไม่เคยบันทึก ${formatTestName(test)}`,
-          description: "เริ่มบันทึกผลครั้งแรกเพื่อให้ระบบติดตามความก้าวหน้า",
+          description: "เริ่มบันทึกผลครั้งแรก",
           cta: "บันทึกตอนนี้",
           onClick: () => handleNavigateToTest(test),
         });
       } else {
         const days = differenceInDays(new Date(), new Date(latest.recordedAt));
         actions.push({
-          title: `${formatTestName(test)} ครั้งล่าสุดผ่านมา ${days} วัน`,
-          description: "ลองกลับมาบันทึกผลอีกครั้งเพื่ออัปเดตข้อมูลให้ใหม่ล่าสุด",
+          title: `${formatTestName(test)} ผ่านมา ${days} วัน`,
+          description: "ควรบันทึกผลใหม่",
           cta: "อัปเดตผล",
           onClick: () => handleNavigateToTest(test),
         });
       }
     });
 
-    if (hasTestData) {
-      actions.push({
-        title: "ตรวจสอบแนวโน้มผลการทดสอบ",
-        description: "ดูการเปลี่ยนแปลงแบบละเอียดในหน้าจอเปรียบเทียบผล",
-        cta: "เปิดหน้าการเปรียบเทียบ",
-        onClick: handleNavigateToComparison,
-      });
-    }
-
-    actions.push({
-      title: "ศึกษามาตรฐานกรมพลศึกษา",
-      description: "ทำความเข้าใจเกณฑ์การประเมินเพื่อวางเป้าหมายที่เหมาะสม",
-      cta: "เปิดหน้าดูเกณฑ์",
-      onClick: handleNavigateToStandards,
-    });
-
-    return actions.slice(0, 4);
+    return actions.slice(0, 2);
   }, [
     testsNeedingUpdate,
-    hasTestData,
     latestByTest,
-    handleNavigateToComparison,
-    handleNavigateToStandards,
     handleNavigateToTest,
   ]);
 
@@ -415,14 +367,51 @@ function StudentDashboard({
     }
   };
 
+  // Onboarding tour steps
+  const tourSteps = [
+    {
+      target: "welcome-card",
+      title: "ยินดีต้อนรับ! 🎉",
+      description: "นี่คือหน้า Dashboard ของคุณ ที่นี่คุณจะเห็นผลการทดสอบและความก้าวหน้าทั้งหมด",
+    },
+    {
+      target: "test-cards",
+      title: "การ์ดทดสอบ 📝",
+      description: "กดที่การ์ดเพื่อบันทึกผลการทดสอบแต่ละรายการ ง่ายๆ แค่กรอกข้อมูลและกดบันทึก",
+    },
+    {
+      target: "results",
+      title: "ดูผลการทดสอบ 📊",
+      description: "ผลล่าสุดจะแสดงที่นี่ พร้อมผลประเมินตามเกณฑ์มาตรฐาน",
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="bg-gradient-to-r from-accent/10 via-accent-light/10 to-accent/5 rounded-2xl p-6 border border-accent/20 shadow-soft">
-        <h1 className="text-2xl font-bold text-primary mb-2">
-          สวัสดี {session?.user?.fullName || session?.user?.email?.split("@")[0] || "นักเรียน"} 👋
+      {/* Onboarding Tour */}
+      {!hasSeenTour && (
+        <OnboardingTour
+          steps={tourSteps}
+          onComplete={markAsComplete}
+          onSkip={markAsComplete}
+        />
+      )}
+
+      {/* ใช้การ์ดต้อนรับแบบง่ายๆ ขนาดใหญ่กว่า อ่านง่ายบนมือถือ */}
+      <Card 
+        id="welcome-card"
+        className="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-6 sm:p-8 border-0 shadow-lg"
+      >
+        <h1 className="text-2xl sm:text-3xl font-bold mb-3">
+          สวัสดี 👋
         </h1>
-        <p className="text-muted leading-relaxed">ติดตามและบันทึกผลการทดสอบสมรรถภาพกายของคุณ</p>
-      </div>
+        <p className="text-lg sm:text-xl opacity-95 mb-2">
+          {session?.user?.fullName || session?.user?.email?.split("@")[0] || "นักเรียน"}
+        </p>
+        <p className="text-base opacity-90">
+          พร้อมบันทึกผลการทดสอบสมรรถภาพหรือยัง?
+        </p>
+      </Card>
 
       {error && (
         <Alert
@@ -431,24 +420,28 @@ function StudentDashboard({
         />
       )}
 
-      <div className="flex flex-wrap gap-2 justify-start sm:justify-end">
+      {/* ปุ่มใหญ่ขึ้นสำหรับมือถือ */}
+      <div className="flex flex-col sm:flex-row gap-3 justify-start sm:justify-end">
         <HelpDialog
-          title="คู่มือการใช้งาน - Dashboard"
+          title="คู่มือการใช้งาน"
           content={StudentHelpContent.dashboard}
         />
         <Button
-          variant="ghost"
-          size="sm"
-          className="w-full sm:w-auto"
+          variant="outline"
+          size="lg"
+          className="w-full sm:w-auto text-base py-6 sm:py-3"
           onClick={() => mutate()}
           disabled={isLoading}
         >
-          รีเฟรชข้อมูล
+          🔄 รีเฟรชข้อมูล
         </Button>
       </div>
 
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div 
+        id="test-cards"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
         {TEST_CARD_CONFIG.map((card) => {
           const latest = latestByTest[card.test];
           const numericDisplay =
@@ -485,113 +478,98 @@ function StudentDashboard({
             <Card
               key={card.test}
               className={cn(
-                "group cursor-pointer border-2 p-4 transition-all duration-200 hover:shadow-medium sm:p-6",
+                "group cursor-pointer border-2 p-5 sm:p-6 transition-all duration-200 hover:shadow-lg",
                 card.hoverBorder,
               )}
               onClick={() => handleNavigateToTest(card.test)}
             >
-              <div className="mb-4 flex items-center space-x-3">
+              {/* ไอคอนและหัวข้อ - ขนาดใหญ่ขึ้น */}
+              <div className="mb-5 flex items-center space-x-4">
                 <div
                   className={cn(
-                    "flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-r shadow-sm transition-all duration-200 group-hover:opacity-90",
+                    "flex h-16 w-16 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-gradient-to-r shadow-sm transition-all duration-200 group-hover:scale-105",
                     card.iconGradient,
                   )}
                 >
-                  <span className="text-xl">{card.icon}</span>
+                  <span className="text-3xl sm:text-2xl">{card.icon}</span>
                 </div>
                 <div>
-                  <h3 className="font-semibold text-primary">{card.title}</h3>
+                  <h3 className="text-lg sm:text-base font-bold text-primary">{card.title}</h3>
                   <p className="text-sm text-muted">{card.subtitle}</p>
                 </div>
               </div>
 
               {latest ? (
-                <div className="rounded-2xl border border-border/50 bg-surface px-4 py-3 text-left">
-                  <p className="text-xs text-muted">ผลล่าสุด</p>
+                <div className="rounded-2xl border-2 border-border/50 bg-surface px-5 py-4 text-left mb-4">
+                  <p className="text-sm text-muted mb-2">ผลล่าสุด</p>
                   {formattedValue ? (
-                    <p className="mt-1 text-2xl font-semibold text-primary">
+                    <p className="text-3xl sm:text-2xl font-bold text-primary">
                       {formattedValue}
                       {card.unit ? (
-                        <span className="ml-1 text-sm font-medium text-muted">{card.unit}</span>
+                        <span className="ml-2 text-base font-medium text-muted">{card.unit}</span>
                       ) : null}
                     </p>
                   ) : (
-                    <p className="mt-1 text-lg font-semibold text-primary">-</p>
+                    <p className="text-2xl font-bold text-primary">-</p>
                   )}
                   {showRawValue && formattedRawValue ? (
-                    <p className="mt-2 text-[11px] text-muted">
+                    <p className="mt-2 text-sm text-muted">
                       ค่าที่วัดได้ {formattedRawValue} {card.rawUnit}
                     </p>
                   ) : null}
-                  <p className="mt-3 text-xs text-muted">
-                    ประเมิน: {latest.evaluation || "-"} · บันทึกล่าสุด {recordedLabel}
-                  </p>
+                  <div className="mt-3 pt-3 border-t border-border/30">
+                    <p className="text-sm font-medium text-primary mb-1">
+                      ผลประเมิน: <span className="font-bold">{latest.evaluation || "-"}</span>
+                    </p>
+                    <p className="text-xs text-muted">
+                      บันทึกล่าสุด {recordedLabel}
+                    </p>
+                  </div>
                 </div>
               ) : (
-                <p className="text-sm text-muted">
-                  ยังไม่เคยบันทึกผล กดปุ่มด้านล่างเพื่อเริ่มเก็บข้อมูลครั้งแรก
-                </p>
+                <div className="rounded-2xl border-2 border-dashed border-border/50 bg-surface/50 px-5 py-6 text-center mb-4">
+                  <p className="text-base text-muted font-medium">
+                    ยังไม่มีข้อมูล
+                  </p>
+                  <p className="text-sm text-muted mt-1">
+                    กดปุ่มด้านล่างเพื่อเริ่มบันทึก
+                  </p>
+                </div>
               )}
 
               <Button
                 variant="secondary"
-                size="sm"
-                className="mt-4 w-full"
+                size="lg"
+                className="w-full text-base py-6 sm:py-3 font-semibold"
                 onClick={(event) => {
                   event.stopPropagation();
                   handleNavigateToTest(card.test);
                 }}
               >
-                {latest ? "บันทึกใหม่" : "เริ่มทดสอบ"}
+                {latest ? "📝 บันทึกใหม่" : "▶️ เริ่มทดสอบ"}
               </Button>
             </Card>
           );
         })}
 
-        <Card
-          className="group cursor-pointer border-2 p-4 transition-all duration-200 hover:border-purple-500/20 hover:shadow-medium sm:p-6"
-          onClick={() => router.push("/tests/body-measurements")}
-        >
-          <div className="mb-4 flex items-center space-x-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-r from-purple-500/20 to-purple-600/20 shadow-sm transition-all duration-200 group-hover:opacity-90">
-              <span className="text-xl">📏</span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-primary">วัดสัดส่วนร่างกาย</h3>
-              <p className="text-sm text-muted">บันทึก 19 จุดก่อน-หลัง</p>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-dashed border-purple-400/50 bg-purple-50/40 px-4 py-3 text-xs text-purple-700">
-            <p className="font-semibold">แบบฟอร์มละเอียด</p>
-            <p className="mt-1">
-              เปิดหน้าใหม่เพื่อกรอกข้อมูลก่อนและหลังเรียนได้ครบถ้วน พร้อมดูการเปรียบเทียบภายหลัง
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-4 w-full"
-            onClick={(event) => {
-              event.stopPropagation();
-              router.push("/tests/body-measurements");
-            }}
-          >
-            เปิดแบบฟอร์ม
-          </Button>
-        </Card>
+        {/* ลบการ์ดสัดส่วนร่างกายออก - ซับซ้อนเกินไปสำหรับผู้ใช้ทั่วไป */}
       </div>
 
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900">ผลลัพธ์ล่าสุดตามรายการทดสอบ</h2>
+      {/* ลดรายละเอียดผลลัพธ์ - แสดงเฉพาะที่จำเป็น */}
+      <div id="results" className="space-y-4">
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">📊 ผลการทดสอบล่าสุด</h2>
         {isLoading && !dashboardData ? (
-          <Card className="p-8 text-center text-muted">กำลังโหลดข้อมูล...</Card>
+          <LoadingState message="กำลังโหลดข้อมูล กรุณารอสักครู่..." />
         ) : !hasTestData ? (
-          <div className="space-y-4">
-            <EmptyState title="ยังไม่มีข้อมูลการทดสอบ" description="เมื่อคุณทำการทดสอบแล้ว ผลการทดสอบจะแสดงที่นี่" />
-            <div className="text-center">
-              <Button onClick={() => handleNavigateToTest("bmi")}>เริ่มทดสอบแรก</Button>
-            </div>
-          </div>
+          <EmptyStateEnhanced
+            icon="📝"
+            title="ยังไม่มีข้อมูลการทดสอบ"
+            description="เริ่มบันทึกผลการทดสอบครั้งแรกของคุณ เพื่อติดตามความก้าวหน้า"
+            actionLabel="▶️ เริ่มทดสอบแรก"
+            onAction={() => handleNavigateToTest("bmi")}
+            secondaryActionLabel="ดูคู่มือ"
+            onSecondaryAction={() => router.push("/help")}
+          />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {STUDENT_TEST_ORDER.map((test) => {
@@ -636,155 +614,31 @@ function StudentDashboard({
         )}
       </div>
 
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900">ประวัติการบันทึกล่าสุด</h2>
-        {isLoading && !dashboardData ? (
-          <Card className="p-8 text-center text-muted">กำลังโหลดข้อมูล...</Card>
-        ) : !hasTestData ? (
-          <Card className="p-8 text-center text-muted">ยังไม่มีข้อมูลในประวัติ เริ่มจากการบันทึกผลครั้งแรกก่อนนะครับ</Card>
-        ) : (
-          <Card className="p-6">
-            <ResultTable rows={recentResults} />
-          </Card>
-        )}
-      </div>
+      {/* ลบส่วน "ประวัติการบันทึกล่าสุด" และ "ไฮไลต์ความก้าวหน้า" - ซ้ำซ้อนและซับซ้อน */}
 
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900">ไฮไลต์ความก้าวหน้า</h2>
-        {isLoading && !dashboardData ? (
-          <Card className="p-8 text-center text-muted">กำลังโหลดข้อมูล...</Card>
-        ) : !hasTestData ? (
-          <Card className="p-8 text-center text-muted">ระบบจะสรุปความก้าวหน้าเมื่อมีการบันทึกผลอย่างน้อย 1 รายการ</Card>
-        ) : (
-          <Card className="p-6">
-            <ul className="space-y-4 text-sm text-primary">
-              {recentResults.map((result) => (
-                <li
-                  key={result.id}
-                  className="flex flex-col gap-3 border-b border-border/60 pb-3 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="font-semibold">{formatTestName(result.testType)}</p>
-                    <p className="text-xs text-muted">
-                      {safeFormatDate(result.recordedAt, "d MMM yyyy HH:mm", "-")}
-                    </p>
-                  </div>
-                  <div className="text-left sm:text-right">
-                    <EvaluationBadge value={result.evaluation} />
-                    <p className="text-xs text-muted mt-1">
-                      ค่า {formatNumber(result.value)}
-                      {result.derivedValue ? ` · คำนวณ ${formatNumber(result.derivedValue)}` : ""}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
+      {/* ลบ Progress Insights และ Focus Areas ออก - ทำให้ยุ่งยากเกินไป */}
 
-      {progressInsights.length > 0 && (
+      {/* แสดงปุ่มแนะนำเฉพาะเมื่อมี */}
+      {nextActions.length > 0 && (
         <div className="space-y-4">
-          <h2 className="text-xl font-semibold text-gray-900">การเปลี่ยนแปลงจากครั้งก่อน</h2>
-          <Card className="p-6">
-            <ul className="space-y-4 text-sm text-primary">
-              {progressInsights.map((insight) => {
-                const changeText = `${insight.change > 0 ? "+" : ""}${formatNumber(Math.abs(insight.change))}`;
-                const trendEmoji = insight.change > 0 ? "📈" : "📉";
-                return (
-                <li
-                  key={`${insight.test}-${insight.latest.id}`}
-                  className="flex flex-col gap-3 rounded-xl border border-border/40 bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="font-semibold text-primary flex items-center gap-2">
-                      <span>{trendEmoji}</span>
-                      {formatTestName(insight.test)}
-                    </p>
-                    <p className="text-xs text-muted">
-                      ล่าสุด {safeFormatDate(insight.latest.recordedAt, "d MMM yyyy HH:mm", "-")} · ครั้งก่อน{" "}
-                      {safeFormatDate(insight.previous.recordedAt, "d MMM yyyy HH:mm", "-")}
-                    </p>
-                  </div>
-                  <div className="text-left sm:text-right">
-                    <p className={`text-lg font-semibold ${insight.change >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
-                      {changeText}
-                    </p>
-                    <p className="text-xs text-muted">
-                        จาก {formatNumber(insight.previous.derivedValue ?? insight.previous.value)} →{" "}
-                        {formatNumber(insight.latest.derivedValue ?? insight.latest.value)}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        </div>
-      )}
-
-      {focusAreas.length > 0 && (
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold text-gray-900">จุดที่ควรโฟกัสเพิ่มเติม</h2>
-          <Card className="p-6">
-            <ul className="space-y-3 text-sm text-primary">
-              {focusAreas.map((item, index) => {
-                const latest = item.latest;
-                return (
-                <li
-                  key={`${item.test}-${index}`}
-                  className="flex flex-col gap-3 rounded-xl border border-dashed border-border/60 bg-surface-strong/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="font-semibold text-primary">{formatTestName(item.test)}</p>
-                    {item.type === "missing" ? (
-                      <p className="text-xs text-muted">
-                        ยังไม่เคยบันทึกผล ลองเริ่มเก็บข้อมูลเพื่อให้ระบบช่วยวิเคราะห์ได้ละเอียดขึ้น
-                      </p>
-                    ) : (
-                      <p className="text-xs text-muted">
-                        ผลประเมินล่าสุด: {latest?.evaluation || "-"} · บันทึกล่าสุด{" "}
-                        {safeFormatDate(latest?.recordedAt, "d MMM yyyy", "-")}
-                      </p>
-                    )}
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    onClick={() => handleNavigateToTest(item.test)}
-                  >
-                    {item.type === "missing" ? "เริ่มบันทึก" : "ลองอีกครั้ง"}
-                  </Button>
-                </li>
-                );
-              })}
-            </ul>
-          </Card>
-        </div>
-      )}
-
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900">ขั้นตอนแนะนำถัดไป</h2>
-        <Card className="p-6">
-          <ul className="space-y-3 text-sm text-primary">
+          <h2 className="text-lg font-semibold text-gray-900">📌 สิ่งที่ควรทำต่อไป</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
             {nextActions.map((item, index) => (
-              <li
+              <Card 
                 key={`${item.title}-${index}`}
-                className="flex flex-col gap-3 rounded-xl border border-border/60 bg-surface-elevated px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                className="p-5 hover:shadow-md transition-shadow cursor-pointer"
+                onClick={item.onClick}
               >
-                <div>
-                  <p className="font-semibold text-primary">{item.title}</p>
-                  <p className="text-xs text-muted">{item.description}</p>
-                </div>
-                <Button variant="secondary" size="sm" className="w-full sm:w-auto" onClick={item.onClick}>
+                <p className="font-semibold text-primary text-base mb-2">{item.title}</p>
+                <p className="text-sm text-muted mb-4">{item.description}</p>
+                <Button variant="secondary" size="sm" className="w-full">
                   {item.cta}
                 </Button>
-              </li>
+              </Card>
             ))}
-          </ul>
-        </Card>
-      </div>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-4">
         <h2 className="text-xl font-semibold text-gray-900">จัดการบัญชีผู้ใช้</h2>

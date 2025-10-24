@@ -444,9 +444,10 @@ export function ImportStudentsDialog({
   const downloadTemplate = () => {
     const template = [
       "studentId,firstName,lastName,email,gender,birthdate",
-      "65012345,สมชาย,ใจดี,somchai@example.com,male,2004-01-15",
-      "65012346,สมหญิง,สวยงาม,somying@example.com,female,2005-03-22",
-      "65012347,วิทยา,เก่งมาก,,male,2004-07-08",
+      // ใช้ตัวอย่างเพศเป็นภาษาไทยเพื่อสื่อว่ากรอก ชาย/หญิง ได้ (ระบบจะแม็ปเป็นอังกฤษอัตโนมัติ)
+      "65012345,สมชาย,ใจดี,somchai@example.com,ชาย,2004-01-15",
+      "65012346,สมหญิง,สวยงาม,somying@example.com,หญิง,2005-03-22",
+      "65012347,วิทยา,เก่งมาก,,ชาย,2004-07-08",
     ].join("\n");
 
     // ใส่ BOM เพื่อให้ Excel อ่านภาษาไทยถูกต้อง
@@ -650,7 +651,7 @@ export function ImportStudentsDialog({
                   <p>• คอลัมน์ที่ 2: firstName (ชื่อ - บังคับ)</p>
                   <p>• คอลัมน์ที่ 3: lastName (นามสกุล - บังคับ)</p>
                   <p>• คอลัมน์ที่ 4: email (ไม่บังคับ เว้นว่างได้)</p>
-                  <p>• คอลัมน์ที่ 5: gender (male/female หรือ ชาย/หญิง)</p>
+                    <p>• คอลัมน์ที่ 5: gender (ชาย/หญิง หรือ male/female — ระบบแปลงเป็นอังกฤษให้)</p>
                   <p>• คอลัมน์ที่ 6: birthdate (YYYY-MM-DD, ไม่บังคับ)</p>
                 </div>
               </div>

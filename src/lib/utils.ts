@@ -23,3 +23,32 @@ export function formatNumber(value: number, fractionDigits = 2) {
       })
     : "-";
 }
+
+// สร้างและดาวน์โหลดไฟล์ CSV แบบ generic จากรายการข้อมูลและหัวคอลัมน์ที่กำหนด
+export function downloadCsv(
+  rows: Array<Record<string, unknown>>,
+  columns: Array<{ key: string; label: string }>,
+  filename = `export-${Date.now()}.csv`,
+) {
+  if (!rows || rows.length === 0 || columns.length === 0) return;
+
+  const header = columns.map((c) => c.label).join(",");
+  const escape = (val: unknown) => {
+    if (val === null || val === undefined) return "";
+    if (typeof val === "number") return String(val);
+    const s = String(val);
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const lines = rows.map((row) => columns.map((c) => escape(row[c.key])).join(","));
+  const csvContent = [header, ...lines].join("\n");
+
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
