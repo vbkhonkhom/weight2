@@ -552,7 +552,41 @@ function StudentDashboard({
           );
         })}
 
-        {/* ลบการ์ดสัดส่วนร่างกายออก - ซับซ้อนเกินไปสำหรับผู้ใช้ทั่วไป */}
+        {/* การ์ด: บันทึกสัดส่วนร่างกาย */}
+        <Card
+          className={cn(
+            "group cursor-pointer border-2 p-5 sm:p-6 transition-all duration-200 hover:shadow-lg",
+            "hover:border-blue-500/20",
+          )}
+          onClick={() => router.push("/tests/body-measurements")}
+        >
+          <div className="mb-5 flex items-center space-x-4">
+            <div className="flex h-16 w-16 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-gradient-to-r from-blue-500/20 to-blue-600/20 shadow-sm transition-all duration-200 group-hover:scale-105">
+              <span className="text-3xl sm:text-2xl">📏</span>
+            </div>
+            <div>
+              <h3 className="text-lg sm:text-base font-bold text-primary">สัดส่วนร่างกาย</h3>
+              <p className="text-sm text-muted">บันทึก 19 รายการ รอบคอ-เอว-สะโพก ฯลฯ</p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border-2 border-dashed border-border/50 bg-surface/50 px-5 py-6 text-center mb-4">
+            <p className="text-base text-muted font-medium">ยังไม่มีข้อมูลหรืออยากอัปเดต</p>
+            <p className="text-sm text-muted mt-1">กดเพื่อไปหน้าบันทึกสัดส่วน</p>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="lg"
+            className="w-full text-base py-6 sm:py-3 font-semibold"
+            onClick={(event) => {
+              event.stopPropagation();
+              router.push("/tests/body-measurements");
+            }}
+          >
+            📝 บันทึกสัดส่วน
+          </Button>
+        </Card>
       </div>
 
       {/* ลดรายละเอียดผลลัพธ์ - แสดงเฉพาะที่จำเป็น */}
