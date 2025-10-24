@@ -7,6 +7,8 @@ export type TestType =
   | "chair_stand"
   | "step_up";
 
+export type StandardAudience = "general" | "athlete"; // general = นักเรียนทั่วไป, athlete = นักกีฬา
+
 export type BodyMeasurementPhase = "before" | "after";
 
 export interface BodyMeasurements {
@@ -123,6 +125,7 @@ export interface StandardRow {
   minValue: number | null;
   maxValue: number | null;
   comparison: "range" | "threshold";
+  audience?: StandardAudience; // ถ้าไม่ระบุให้ถือเป็นทั่วไป (general)
 }
 
 export interface StandardPayload {
@@ -135,6 +138,7 @@ export interface StandardPayload {
   minValue: number | null;
   maxValue: number | null;
   comparison: "range" | "threshold";
+  audience?: StandardAudience;
 }
 
 export interface ImportStudentPayload {

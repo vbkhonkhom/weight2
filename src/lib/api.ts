@@ -15,6 +15,7 @@ import {
   type StudentDashboardPayload,
   type StandardPayload,
   type StandardRow,
+  type StandardAudience,
   type TestResult,
   type TestType,
   type User,
@@ -353,10 +354,11 @@ export const api = {
     });
   },
 
-  async listStandards(token?: string) {
+  async listStandards(token?: string, audience?: StandardAudience) {
     return callApi<StandardRow[]>({
       action: "standards",
       token,
+      query: audience ? { audience } : undefined,
     });
   },
 
@@ -691,6 +693,46 @@ function seedMockDataForUser(user: User) {
     },
   ];
 
+  // Athlete-specific stricter sample standards
+  mockState.standards.push(
+    {
+      id: "ath_bmi_excellent",
+      testType: "bmi",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 25,
+      category: "ดีเยี่ยม",
+      minValue: 20,
+      maxValue: 23,
+      comparison: "range",
+      audience: "athlete",
+    },
+    {
+      id: "ath_bmi_good",
+      testType: "bmi",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 25,
+      category: "ดี",
+      minValue: 23.1,
+      maxValue: 25,
+      comparison: "range",
+      audience: "athlete",
+    },
+    {
+      id: "ath_sit_reach_ex",
+      testType: "sit_and_reach",
+      gender: "male",
+      ageMin: 15,
+      ageMax: 25,
+      category: "ดีเยี่ยม",
+      minValue: 25,
+      maxValue: null,
+      comparison: "threshold",
+      audience: "athlete",
+    },
+  );
+
   mockState.bodyMeasurements = {
     before: {
       phase: "before",
@@ -761,7 +803,16 @@ function evaluateAgainstStandards(testType: TestType, value: number | null | und
   if (value == null || Number.isNaN(value)) {
     return "ไม่มีเกณฑ์อ้างอิง";
   }
-  const candidates = mockState.standards.filter((row) => row.testType === testType);
+  const audience: StandardAudience = mockState.user?.role === "athlete" ? "athlete" : "general";
+  let candidates = mockState.standards.filter(
+    (row) => row.testType === testType && (row.audience ?? "general") === audience,
+  );
+  if (candidates.length === 0) {
+    // Fallback to general if no audience-specific rows
+    candidates = mockState.standards.filter(
+      (row) => row.testType === testType && (row.audience ?? "general") === "general",
+    );
+  }
   for (const standard of candidates) {
     const minOk = standard.minValue == null || value >= standard.minValue;
     const maxOk = standard.maxValue == null || value <= standard.maxValue;
@@ -776,7 +827,7 @@ function evaluateAgainstStandards(testType: TestType, value: number | null | und
 }
 
 const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
-  const { action, body } = args;
+  const { action, body, query } = args;
 
   await new Promise((resolve) => setTimeout(resolve, 250));
 
@@ -786,9 +837,7 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       const user: User = {
         id: "user_mock",
         role: (body?.role ?? "student") as User["role"],
-        fullName:
-          (body?.fullName as string) ??
-          (mockState.user?.fullName ?? "Mocked User"),
+        fullName: (body?.fullName as string) ?? (mockState.user?.fullName ?? "Mocked User"),
         email: (body?.email as string) ?? "mock@example.com",
         gender: (body?.gender as User["gender"]) ?? "female",
         birthdate: "1995-01-01",
@@ -799,10 +848,7 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       };
       mockState.user = user;
       seedMockDataForUser(user);
-      return {
-        token: mockState.token,
-        user,
-      } as T;
+      return { token: mockState.token, user } as T;
     }
     case "studentDashboard": {
       return {
@@ -933,6 +979,10 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       } as T;
     }
     case "standards": {
+      const audienceParam = (query?.audience as string | undefined) as StandardAudience | undefined;
+      if (audienceParam) {
+        return mockState.standards.filter((s) => (s.audience ?? "general") === audienceParam) as T;
+      }
       return mockState.standards as T;
     }
     case "createStandard": {

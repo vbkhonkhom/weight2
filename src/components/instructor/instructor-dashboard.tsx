@@ -28,7 +28,6 @@ import { ClassCard } from "./class-card";
 import { CreateClassDialog } from "./create-class-dialog";
 import { ClassDetailView } from "./class-detail-view";
 import { StandardsManagement } from "./standards-management";
-import { AthleteStandardsManagement } from "./athlete-standards-management";
 import { ImportStudentsDialog, type ImportStudentsSummary } from "./import-students-dialog";
 import { ControlledHelpDialog } from "@/components/ui/help-dialog";
 import { InstructorHelpContent } from "@/lib/help-content-instructor";
@@ -64,7 +63,6 @@ export function InstructorDashboard() {
   const [showCreateClass, setShowCreateClass] = useState(false);
   const [selectedClass, setSelectedClass] = useState<{ id: string; name: string; code: string } | null>(null);
   const [showStandards, setShowStandards] = useState(false);
-  const [showAthleteStandards, setShowAthleteStandards] = useState(false);
   const [showImportStudents, setShowImportStudents] = useState<ImportDialogState | null>(null);
   const [studentLookup, setStudentLookup] = useState<Record<string, ClassStudent[]>>({});
   const [classSnapshots, setClassSnapshots] = useState<ClassSnapshot[]>([]);
@@ -260,10 +258,6 @@ export function InstructorDashboard() {
     return <StandardsManagement onBack={() => setShowStandards(false)} />;
   }
 
-  if (showAthleteStandards) {
-    return <AthleteStandardsManagement onBack={() => setShowAthleteStandards(false)} />;
-  }
-
   const classes: ClassSummary[] = dashboardData?.classes ?? [];
 
   return (
@@ -295,17 +289,9 @@ export function InstructorDashboard() {
             <Plus className="mr-2 h-4 w-4" />
             สร้างชั้นเรียน
           </Button>
-          <Button variant="secondary" onClick={() => setShowStandards(true)}>
-            <Ruler className="mr-2 h-4 w-4" />
-            จัดการเกณฑ์มาตรฐาน
-          </Button>
-          <Button 
-            variant="secondary" 
-            onClick={() => setShowAthleteStandards(true)}
-            className="bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-200"
-          >
+          <Button variant="secondary" onClick={() => handleNavigateTo("/instructor/athlete-standards")}>
             <Trophy className="mr-2 h-4 w-4" />
-            เกณฑ์นักกีฬา
+            เกณฑ์มาตรฐานนักกีฬา
           </Button>
         </div>
       </div>

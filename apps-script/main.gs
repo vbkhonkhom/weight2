@@ -526,6 +526,7 @@ const HEADERS = {
     "min_value",
     "max_value",
     "comparison",
+    "audience",
   ],
   BodyMeasurements: [
     "id",
@@ -795,7 +796,11 @@ function handleRequest(method, e) {
         );
 
       case "standards":
-        return respond(requireAuth(token, null, () => listStandards()));
+        return respond(requireAuth(token, null, (user) => {
+          const requested = (e?.parameter?.audience || "").toString().trim();
+          const audience = requested || (user?.role === "athlete" ? "athlete" : "general");
+          return listStandards(audience);
+        }));
 
       case "updateStandard":
         return respond(
@@ -1742,7 +1747,7 @@ function recordTest(user, input) {
   const { testType, value, weightKg, heightM, notes } = input;
   if (!testType || value === undefined) throw new Error("ข้อมูลไม่ครบถ้วน");
 
-  const standards = listStandards();
+  const standards = listStandards(user?.role === "athlete" ? "athlete" : "general");
   const age = calculateAge(user.birthdate);
   const userGender = normalizeGender(user.gender);
 
@@ -1929,7 +1934,7 @@ function getStudentDashboard(user) {
   return {
     results,
     historyByTest: grouped,
-    standards: listStandards(),
+    standards: listStandards("general"),
   };
 }
 
@@ -2084,10 +2089,10 @@ function calculateAge(birthdate) {
   return age;
 }
 
-function listStandards() {
+function listStandards(audience) {
   const sheet = getSheet(SHEET_NAMES.STANDARDS);
   const rows = readRows(sheet, HEADERS.Standards);
-  return rows.map((row) => ({
+  const mapped = rows.map((row) => ({
     id: row.id,
     testType: row.test_type,
     gender: normalizeGender(row.gender),
@@ -2097,7 +2102,17 @@ function listStandards() {
     minValue: row.min_value === "" ? null : Number(row.min_value),
     maxValue: row.max_value === "" ? null : Number(row.max_value),
     comparison: row.comparison || "range",
+    audience: row.audience || "general",
   }));
+
+  if (!audience) return mapped;
+
+  const filtered = mapped.filter((r) => (r.audience || "general") === audience);
+  if (filtered.length === 0 && audience === "athlete") {
+    // Fallback to general if no athlete-specific rows yet
+    return mapped.filter((r) => (r.audience || "general") === "general");
+  }
+  return filtered;
 }
 
 function createStandard(user, standardData) {
@@ -2115,6 +2130,7 @@ function createStandard(user, standardData) {
     min_value: standardData.minValue,
     max_value: standardData.maxValue,
     comparison: standardData.comparison || "range",
+    audience: standardData.audience || "general",
   };
 
   // fix: ส่ง sheetName แทน sheet object
@@ -2155,6 +2171,7 @@ function updateStandard(user, standardData) {
     min_value: standardData.minValue,
     max_value: standardData.maxValue,
     comparison: standardData.comparison || "range",
+    audience: standardData.audience,
   };
 
   headers.forEach((header, index) => {
@@ -2309,11 +2326,25 @@ function ensureSheetHasHeaders(sheet, headers) {
     sheet.appendRow(headers);
     return;
   }
-  const firstRow = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
-  const isHeader = headers.every((header, index) => firstRow[index] === header);
-  const hasData = firstRow.some((cell) => String(cell || "").trim() !== "");
+  const existingCols = sheet.getLastColumn();
+  const readCols = Math.max(1, Math.min(existingCols, headers.length));
+  const firstRow = sheet.getRange(1, 1, 1, readCols).getValues()[0];
+  const hasAnyData = firstRow.some((cell) => String(cell || "").trim() !== "");
+
+  // Check if existing header is a prefix of new headers (header extension case)
+  const isPrefixMatch = firstRow.every((cell, idx) => cell === headers[idx]);
+
+  if (isPrefixMatch) {
+    // Update header row in place to new headers (extends columns without shifting data)
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    return;
+  }
+
+  // Fallback to original logic using exact comparison
+  const fullFirstRow = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+  const isHeader = headers.every((header, index) => fullFirstRow[index] === header);
   if (!isHeader) {
-    if (!hasData) {
+    if (!hasAnyData) {
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     } else {
       sheet.insertRowBefore(1);
@@ -2387,6 +2418,7 @@ function initializeStandards() {
         band.min == null ? "" : band.min,
         band.max == null ? "" : band.max,
         band.min != null && band.max != null ? "range" : "threshold",
+        "general",
       ]);
     });
   });
@@ -2994,7 +3026,7 @@ function populateWithSampleData() {
 
   try {
     let users = listUsers();
-    const standards = listStandards();
+    const standards = listStandards("general");
     let classes = listClasses();
     const existingResults = listAllTestResults();
 
@@ -3872,7 +3904,7 @@ function populateWithSampleData() {
  * วิธีใช้: เปิด Apps Script → รันฟังก์ชัน populateDemoFullCoverage() ครั้งเดียว
  */
 function populateDemoFullCoverage() {
-  const standards = listStandards();
+  const standards = listStandards("general");
   const nowIso = new Date().toISOString();
 
   // ---------- helpers ----------
@@ -5513,6 +5545,7 @@ function seedStandards() {
             min_value: minValue,
             max_value: maxValue,
             comparison: "range",
+            audience: "general",
           };
           appendRow(SHEET_NAMES.STANDARDS, HEADERS.Standards, standard);
           count++;

@@ -179,7 +179,7 @@ export default function StandardsPage() {
   const swrKey = session?.token ? ["standards", session.token] : null;
   const { data, isLoading, error, mutate } = useSWR(
     swrKey,
-    async ([, token]) => api.listStandards(token),
+    async ([, token]) => api.listStandards(token, "general"),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
 

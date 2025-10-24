@@ -15,6 +15,7 @@ import {
   Menu,
   Database,
   ClipboardList,
+  Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -50,7 +51,7 @@ const BASE_NAV: Record<"student" | "instructor", NavItem[]> = {
     { href: "/instructor/storage", label: "จัดการพื้นที่เก็บข้อมูล", icon: Database },
     { href: "/standards", label: "เกณฑ์มาตรฐาน", icon: Ruler },
     { href: "/instructor/manage-sports", label: "จัดการประเภทกีฬา", icon: Dumbbell },
-    { href: "/instructor/manage-criteria", label: "จัดการเกณฑ์สมรรถภาพ", icon: Settings },
+    { href: "/instructor/athlete-standards", label: "เกณฑ์มาตรฐานนักกีฬา", icon: Trophy },
   ],
 };
 
