@@ -40,7 +40,8 @@ export function downloadCsv(
     return `"${s.replace(/"/g, '""')}"`;
   };
   const lines = rows.map((row) => columns.map((c) => escape(row[c.key])).join(","));
-  const csvContent = [header, ...lines].join("\n");
+  // เพิ่ม BOM เพื่อให้ Excel บน Windows แสดงภาษาไทยถูกต้อง
+  const csvContent = "\uFEFF" + [header, ...lines].join("\n");
 
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -67,7 +68,8 @@ export function downloadRawCsv(
     if (/[",\n]|^\s|\s$/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   };
-  const csvContent = rows.map((r) => r.map(escape).join(",")).join("\n");
+  // เพิ่ม BOM เพื่อให้ Excel บน Windows แสดงภาษาไทยถูกต้อง
+  const csvContent = "\uFEFF" + rows.map((r) => r.map(escape).join(",")).join("\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

@@ -401,13 +401,14 @@ export default function InstructorReportsPage() {
       const lines: string[][] = [];
       lines.push([`=== สรุปสถิติกลุ่มเรียน ${classTitle} ===`]);
       lines.push([]);
-      lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
-      lines.push(["Muscular Strength", averages["Muscular Strength"]?.toString() ?? "-"]);
-      lines.push(["Muscular Endurance", averages["Muscular Endurance"]?.toString() ?? "-"]);
-      lines.push(["Flexibility", averages["Flexibility"]?.toString() ?? "-"]);
-      lines.push(["%Fat", avgBodyFat?.toString() ?? ""]);
-      lines.push(["Cardio - Respiatory Endurance", averages["Cardio - Respiatory Endurance"]?.toString() ?? "-"]);
-      lines.push(["อายุเฉลี่ย", avgAge?.toString() ?? "-"]);
+  const fmt = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(1) : "-");
+  lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
+  lines.push(["แรงบีบมือ", fmt(averages["Muscular Strength"]) ]);
+  lines.push(["ลุก-นั่ง 30 วินาที", fmt(averages["Muscular Endurance"]) ]);
+  lines.push(["นั่งงอตัวแตะปลายเท้า", fmt(averages["Flexibility"]) ]);
+  lines.push(["%Fat (BMI)", fmt(avgBodyFat) ]);
+  lines.push(["ความทนทานหัวใจและปอด", fmt(averages["Cardio - Respiatory Endurance"]) ]);
+  lines.push(["อายุเฉลี่ย", fmt(avgAge as number) ]);
       lines.push(["จำนวนนักเรียนทั้งหมด", String(roster.length)]);
       lines.push(["นักเรียนที่มีผลงานโดดเด่น", best]);
       lines.push(["นักเรียนที่ต้องดูแลเพิ่มเติม", worst]);
@@ -436,15 +437,15 @@ export default function InstructorReportsPage() {
         "อีเมล",
         "อายุ",
         "เพศ",
-        "Muscular Strength",
+        "แรงบีบมือ",
         "ผลการประเมิน",
-        "Muscular Endurance",
+        "ลุก-นั่ง 30 วินาที",
         "ผลการประเมิน",
-        "Flexibility",
+        "นั่งงอตัวแตะปลายเท้า",
         "ผลการประเมิน",
-        "%Fat",
+        "%Fat (BMI)",
         "ผลการประเมิน",
-        "Cardio - Respiatory Endurance",
+        "ความทนทานหัวใจและปอด",
         "ผลการประเมิน",
         // ตัววัดสัดส่วน (ปล่อยว่างถ้าไม่มีข้อมูล)
         "น้ำหนัก",
@@ -554,15 +555,15 @@ export default function InstructorReportsPage() {
               })()
             : ""),
           genderTh(u.gender),
-          getNumeric(strength)?.toString() ?? "",
+          fmt(getNumeric(strength)),
           getEval(strength),
-          getNumeric(endurance)?.toString() ?? "",
+          fmt(getNumeric(endurance)),
           getEval(endurance),
-          getNumeric(flex)?.toString() ?? "",
+          fmt(getNumeric(flex)),
           getEval(flex),
-          bodyFat?.toFixed(1) ?? "",
+          fmt(bodyFat as number),
           "",
-          getNumeric(cardio)?.toString() ?? "",
+          fmt(getNumeric(cardio)),
           getEval(cardio),
           // สัดส่วนร่างกาย
           (mv?.weight ?? "").toString(),
