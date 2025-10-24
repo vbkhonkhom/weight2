@@ -59,23 +59,29 @@ export function LoadingOverlayProvider({
     <LoadingOverlayContext.Provider value={value}>
       {children}
       {state.isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-8 max-w-sm mx-4">
-            <div className="flex flex-col items-center gap-4">
-              <div className="relative">
-                <div className="w-16 h-16 border-4 border-primary/30 rounded-full"></div>
-                <div className="absolute top-0 left-0 w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={state.message || "กำลังโหลด"}
+        >
+          <div className="mx-4 max-w-sm rounded-2xl border border-gray-200/60 bg-white p-8 shadow-2xl dark:border-white/10 dark:bg-gray-900">
+            <div className="flex flex-col items-center gap-5">
+              <div className="relative" aria-hidden>
+                <div className="h-16 w-16 rounded-full border-4 border-gray-200 dark:border-gray-700"></div>
+                <div className="absolute left-0 top-0 h-16 w-16 animate-spin rounded-full border-4 border-blue-500 border-t-transparent"></div>
+                <span className="sr-only">Loading</span>
               </div>
-              <div className="text-center space-y-2">
-                <p className="text-lg font-semibold text-foreground">
+              <div className="space-y-2 text-center">
+                <p className="text-lg font-semibold text-gray-900 dark:text-white">
                   {state.message || "กำลังโหลด..."}
                 </p>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-gray-600 dark:text-gray-300">
                   กรุณารอสักครู่ อย่ากดออกหรือรีเฟรชหน้า
                 </p>
               </div>
-              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-primary to-blue-500 rounded-full animate-pulse" />
+              <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                <div className="h-full w-3/4 animate-pulse rounded-full bg-gradient-to-r from-blue-400 via-blue-500 to-blue-600 dark:from-blue-500 dark:via-blue-600 dark:to-blue-700" />
               </div>
             </div>
           </div>

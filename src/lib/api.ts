@@ -253,6 +253,14 @@ export const api = {
     });
   },
 
+  async getUserBodyMeasurements(token: string, userId: string) {
+    return callApi<BodyMeasurementResponse>({
+      action: "getUserBodyMeasurements",
+      token,
+      query: { userId },
+    });
+  },
+
   async getTestResults(token: string) {
     return callApi<TestResult[]>({
       action: "getTestResults", 

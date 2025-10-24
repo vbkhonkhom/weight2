@@ -55,7 +55,11 @@ export default function DashboardPage() {
   }
 
   const dashboardTitle =
-    session.user.role === "instructor" ? "Dashboard อาจารย์" : "Dashboard นักเรียน";
+    session.user.role === "instructor"
+      ? "Dashboard อาจารย์"
+      : session.user.role === "athlete"
+        ? "Dashboard นักกีฬา"
+        : "Dashboard นักเรียน";
 
   return (
     <AppShell title={dashboardTitle}>
@@ -75,7 +79,7 @@ const STUDENT_TEST_ROUTES: Record<TestType, string> = {
   bmi: "/tests/bmi",
   sit_and_reach: "/tests/flexibility",
   hand_grip: "/tests/strength",
-  chair_stand: "/dashboard/tests",
+  chair_stand: "/tests/chair-stand",
   step_up: "/tests/endurance",
 };
 

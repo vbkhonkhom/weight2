@@ -32,6 +32,8 @@ import * as XLSX from "xlsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { HelpDialog } from "@/components/ui/help-dialog";
 import { InstructorHelpContent } from "@/lib/help-content-instructor";
+import { downloadRawCsv } from "@/lib/utils";
+import type { InstructorDashboardPayload, TestType, TestResult as RTestResult } from "@/lib/types";
 
 interface ChartData {
   name: string;
@@ -306,14 +308,313 @@ export default function InstructorReportsPage() {
     }
   };
 
+  // สร้าง CSV รูปแบบ "สรุปสถิติกลุ่ม" ตามตัวอย่างที่ให้มา
+  const exportToGroupCsv = async () => {
+    if (!session?.token) return;
+    setLoading(true);
+    try {
+      // ดึง roster ของห้องที่เลือก เพื่อให้ได้ผลล่าสุดรายนักเรียน (มี derivedValue/evaluation)
+      let classId = selectedClass !== "all" ? selectedClass : (classes[0]?.id ?? "");
+      if (!classId && classes.length === 0) {
+        alert("ยังไม่มีข้อมูลชั้นเรียนสำหรับส่งออก CSV");
+        return;
+      }
+      const cls = classes.find((c) => c.id === classId) ?? classes[0];
+      const rosterResp: InstructorDashboardPayload = await api.getInstructorDashboard(session.token, cls.id);
+      const roster = rosterResp.roster ?? [];
+
+      // Map ชื่อเมตริกกับ test type ในระบบ
+      const METRIC_MAP: Record<string, TestType> = {
+        "Muscular Strength": "hand_grip",
+        "Muscular Endurance": "chair_stand",
+        "Flexibility": "sit_and_reach",
+        "Cardio - Respiatory Endurance": "step_up",
+      };
+
+      // Helper: ดึงค่าตัวเลขล่าสุด (ใช้ derivedValue ก่อน ถ้าไม่มีใช้ value)
+      const getNumeric = (res?: RTestResult) => {
+        if (!res) return undefined;
+        const v = typeof res.derivedValue === "number" ? res.derivedValue : res.value;
+        return Number.isFinite(v) ? Number(v) : undefined;
+      };
+      const getEval = (res?: RTestResult) => res?.evaluation ?? "";
+
+      // คำนวณค่าเฉลี่ยตามเมตริก
+      const averages: Record<string, number | undefined> = {};
+      Object.entries(METRIC_MAP).forEach(([label, test]) => {
+        const values: number[] = [];
+        roster.forEach((u) => {
+          const res = u.latestResults?.[test];
+          const num = getNumeric(res);
+          if (typeof num === "number") values.push(num);
+        });
+        if (values.length) {
+          averages[label] = Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+        } else {
+          averages[label] = undefined;
+        }
+      });
+
+      // %Fat = ใช้ BMI ตามที่ผู้ใช้ต้องการ
+      const bodyFatValues: number[] = [];
+      roster.forEach((u) => {
+        const bmi = getNumeric(u.latestResults?.bmi);
+        if (typeof bmi === "number") bodyFatValues.push(bmi);
+      });
+      const avgBodyFat = bodyFatValues.length
+        ? Math.round((bodyFatValues.reduce((a, b) => a + b, 0) / bodyFatValues.length) * 10) / 10
+        : undefined;
+
+      // อายุเฉลี่ย
+      const ages = roster
+        .map((u) => u.birthdate)
+        .filter(Boolean)
+        .map((d) => {
+          const bd = new Date(String(d));
+          const now = new Date();
+          let age = now.getFullYear() - bd.getFullYear();
+          const m = now.getMonth() - bd.getMonth();
+          if (m < 0 || (m === 0 && now.getDate() < bd.getDate())) age--;
+          return age;
+        });
+      const avgAge = ages.length ? Math.round((ages.reduce((a, b) => a + b, 0) / ages.length) * 10) / 10 : undefined;
+
+      // เลือกเด่น/ต้องดูแล: ใช้คะแนนเชิงคุณภาพจาก evaluation (ดีมาก>ดี>ปานกลาง>ต้องพัฒนา)
+      const scoreEval = (e: string) => {
+        if (!e) return 0;
+        if (/(ดีมาก|excellent)/i.test(e)) return 4;
+        if (/(ดี|good)/i.test(e)) return 3;
+        if (/(ปานกลาง|average)/i.test(e)) return 2;
+        if (/(ต้องพัฒนา|needs)/i.test(e)) return 1;
+        return 0;
+      };
+      const rank = roster.map((u) => {
+        const tests = Object.values(u.latestResults ?? {}) as RTestResult[];
+        const sum = tests.reduce((s, r) => s + scoreEval(r?.evaluation ?? ""), 0);
+        return { id: u.id, name: u.fullName, sum };
+      });
+      const best = rank.slice().sort((a, b) => b.sum - a.sum)[0]?.name ?? "-";
+      const worst = rank.slice().sort((a, b) => a.sum - b.sum)[0]?.name ?? "-";
+
+      // สร้างหัวรายงาน
+      const classTitle = cls.className || "ทั้งหมด";
+      const lines: string[][] = [];
+      lines.push([`=== สรุปสถิติกลุ่มเรียน ${classTitle} ===`]);
+      lines.push([]);
+      lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
+      lines.push(["Muscular Strength", averages["Muscular Strength"]?.toString() ?? "-"]);
+      lines.push(["Muscular Endurance", averages["Muscular Endurance"]?.toString() ?? "-"]);
+      lines.push(["Flexibility", averages["Flexibility"]?.toString() ?? "-"]);
+      lines.push(["%Fat", avgBodyFat?.toString() ?? ""]);
+      lines.push(["Cardio - Respiatory Endurance", averages["Cardio - Respiatory Endurance"]?.toString() ?? "-"]);
+      lines.push(["อายุเฉลี่ย", avgAge?.toString() ?? "-"]);
+      lines.push(["จำนวนนักเรียนทั้งหมด", String(roster.length)]);
+      lines.push(["นักเรียนที่มีผลงานโดดเด่น", best]);
+      lines.push(["นักเรียนที่ต้องดูแลเพิ่มเติม", worst]);
+      lines.push([]);
+
+      // แถวหัวข้อกลุ่มใหญ่ (เพื่อความสวยงามเหมือนตัวอย่าง)
+      lines.push([
+        "ข้อมูลผู้ประเมิน",
+        "",
+        "",
+        "",
+        // กลุ่มสมรรถภาพทางกาย (10 คอลัมน์): ป้าย + ช่องว่างอีก 9
+        "สมรรถภาพทางกาย",
+        ...Array(9).fill(""),
+        // กลุ่มสัดส่วนร่างกาย (21 คอลัมน์): ป้าย + ช่องว่างอีก 20 (เพิ่มหมายเหตุสัดส่วน)
+        "สัดส่วนร่างกาย",
+        ...Array(20).fill(""),
+        // คอลัมน์สุดท้าย 2 คอลัมน์
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ]);
+
+      // หัวคอลัมน์จริง
+      const header = [
+        "ชื่อ-สกุล",
+        "อีเมล",
+        "อายุ",
+        "เพศ",
+        "Muscular Strength",
+        "ผลการประเมิน",
+        "Muscular Endurance",
+        "ผลการประเมิน",
+        "Flexibility",
+        "ผลการประเมิน",
+        "%Fat",
+        "ผลการประเมิน",
+        "Cardio - Respiatory Endurance",
+        "ผลการประเมิน",
+        // ตัววัดสัดส่วน (ปล่อยว่างถ้าไม่มีข้อมูล)
+        "น้ำหนัก",
+        "ส่วนสูง",
+        "ชีพจร",
+        "รอบคอ",
+        "หัวไหล่ขวา",
+        "หัวไหล่ซ้าย",
+        "แขนท่อนบน(ด้านขวา)",
+        "แขนท่อนบน(ด้านซ้าย)",
+        "ข้อมือ(ด้านขวา)",
+        "ข้อมือ(ด้านซ้าย)",
+        "รอบอก",
+        "หน้าท้อง",
+        "รอบเอว",
+        "รอบสะโพก",
+        "ต้นขา(ด้านขวา)",
+        "ต้นขา(ด้านซ้าย)",
+        "น่อง(ด้านขวา)",
+        "น่อง(ด้านซ้าย)",
+        "ข้อเท้า(ด้านขวา)",
+        "ข้อเท้า(ด้านซ้าย)",
+        "หมายเหตุสัดส่วน",
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ];
+      lines.push(header);
+
+      // แปลงเพศเป็นไทย
+      const genderTh = (g?: string) => (g === "male" ? "ชาย" : g === "female" ? "หญิง" : "");
+
+      // เตรียมดึงสัดส่วนร่างกายล่าสุดของแต่ละคน (ก่อน/หลัง อันที่ใหม่กว่า)
+      const measurementList = await Promise.all(
+        roster.map(async (u) => {
+          try {
+            const m = await api.getUserBodyMeasurements(session.token!, u.id);
+            const before = m.before?.recordedAt ? new Date(m.before.recordedAt) : null;
+            const after = m.after?.recordedAt ? new Date(m.after.recordedAt) : null;
+            let latest = null as (typeof m.before) | null;
+            let phase: "before" | "after" | "" = "";
+            if (before && after) {
+              if (after.getTime() >= before.getTime()) {
+                latest = m.after as typeof m.before;
+                phase = "after";
+              } else {
+                latest = m.before as typeof m.before;
+                phase = "before";
+              }
+            } else if (after) {
+              latest = m.after as typeof m.before;
+              phase = "after";
+            } else if (before) {
+              latest = m.before as typeof m.before;
+              phase = "before";
+            }
+            return { userId: u.id, latest, phase };
+          } catch {
+            return { userId: u.id, latest: null, phase: "" as const };
+          }
+        }),
+      );
+      const measurementMap = new Map<string, { latest: any; phase: "before" | "after" | "" }>(
+        measurementList.map((x) => [x.userId, { latest: x.latest, phase: x.phase }]),
+      );
+
+      // สร้างแถวข้อมูลรายคน
+      roster.forEach((u) => {
+        const strength = u.latestResults?.hand_grip;
+        const endurance = u.latestResults?.chair_stand;
+        const flex = u.latestResults?.sit_and_reach;
+        const cardio = u.latestResults?.step_up;
+        const bmi = u.latestResults?.bmi;
+
+        // %Fat = ใช้ BMI
+        const bodyFat = getNumeric(bmi);
+
+        // วันที่ล่าสุดจากผลทดสอบที่มี (แปลงเป็นรูปแบบไทย)
+        const latestDate = (() => {
+          const all = Object.values(u.latestResults ?? {}) as RTestResult[];
+          const dt = all
+            .map((r) => new Date(r.recordedAt))
+            .filter((d) => !Number.isNaN(d.getTime()))
+            .sort((a, b) => b.getTime() - a.getTime())[0];
+          if (!dt) return "-";
+          try {
+            return dt.toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" });
+          } catch {
+            return dt.toISOString().split("T")[0];
+          }
+        })();
+
+        const latestMeasure = measurementMap.get(u.id);
+        const mv: any = latestMeasure?.latest;
+        const phaseTh = latestMeasure?.phase === "after" ? "หลัง" : latestMeasure?.phase === "before" ? "ก่อน" : "";
+
+        const row = [
+          u.fullName ?? "",
+          u.email ?? "",
+          (u.birthdate
+            ? (() => {
+                const bd = new Date(String(u.birthdate));
+                const now = new Date();
+                let age = now.getFullYear() - bd.getFullYear();
+                const m = now.getMonth() - bd.getMonth();
+                if (m < 0 || (m === 0 && now.getDate() < bd.getDate())) age--;
+                return String(age);
+              })()
+            : ""),
+          genderTh(u.gender),
+          getNumeric(strength)?.toString() ?? "",
+          getEval(strength),
+          getNumeric(endurance)?.toString() ?? "",
+          getEval(endurance),
+          getNumeric(flex)?.toString() ?? "",
+          getEval(flex),
+          bodyFat?.toFixed(1) ?? "",
+          "",
+          getNumeric(cardio)?.toString() ?? "",
+          getEval(cardio),
+          // สัดส่วนร่างกาย
+          (mv?.weight ?? "").toString(),
+          (mv?.height ?? "").toString(),
+          (mv?.pulse ?? "").toString(),
+          (mv?.neck ?? "").toString(),
+          (mv?.shoulderRight ?? "").toString(),
+          (mv?.shoulderLeft ?? "").toString(),
+          (mv?.upperArmRight ?? "").toString(),
+          (mv?.upperArmLeft ?? "").toString(),
+          (mv?.wristRight ?? "").toString(),
+          (mv?.wristLeft ?? "").toString(),
+          (mv?.chest ?? "").toString(),
+          (mv?.abdomen ?? "").toString(),
+          (mv?.waist ?? "").toString(),
+          (mv?.hip ?? "").toString(),
+          (mv?.thighRight ?? "").toString(),
+          (mv?.thighLeft ?? "").toString(),
+          (mv?.calfRight ?? "").toString(),
+          (mv?.calfLeft ?? "").toString(),
+          (mv?.ankleRight ?? "").toString(),
+          (mv?.ankleLeft ?? "").toString(),
+          phaseTh,
+          // ระดับผลงานรวม
+          (() => {
+            const all = Object.values(u.latestResults ?? {}) as RTestResult[];
+            const score = all.reduce((s, r) => s + scoreEval(r?.evaluation ?? ""), 0);
+            if (score >= 12) return "ดีมาก";
+            if (score >= 9) return "ดี";
+            if (score >= 6) return "ปานกลาง";
+            return "ต้องพัฒนา";
+          })(),
+          latestDate,
+        ];
+        lines.push(row);
+      });
+
+      downloadRawCsv(lines, `รายงานนักเรียน_${classTitle}.csv`);
+    } catch (e) {
+      console.error(e);
+      alert("เกิดข้อผิดพลาดระหว่างสร้างไฟล์ CSV");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   if (isRestoring || !session?.user) {
     return (
       <AppShell title="กำลังโหลด...">
-        <div className="flex items-center justify-center min-h-[50vh]">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-            <p className="text-gray-600">กำลังโหลด...</p>
-          </div>
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">กำลังโหลด...</p>
         </div>
       </AppShell>
     );
@@ -344,6 +645,15 @@ export default function InstructorReportsPage() {
               title="คู่มือการใช้งาน - รายงานและสถิติ"
               content={InstructorHelpContent.reports}
             />
+            <Button
+              onClick={exportToGroupCsv}
+              disabled={loading}
+              variant="outline"
+              className="flex items-center gap-2"
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </Button>
             <Button
               onClick={exportToPDF}
               disabled={loading}

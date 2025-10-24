@@ -231,8 +231,7 @@ export default function BodyMeasurementsPage() {
 
     convertedValues.notes = values.notes || null;
 
-    console.log("Form values:", values);
-    console.log("Converted values for API:", convertedValues);
+  // Removed verbose debug logs
 
     const payload = await api.recordBodyMeasurements(
       token,
@@ -326,16 +325,7 @@ export default function BodyMeasurementsPage() {
   const currentLocked = currentPhase === "after" ? afterLocked : false;
   const currentLockedMessage = currentPhase === "after" ? afterLockedReason : undefined;
 
-  // Debug: แสดงข้อมูลที่โหลดมา (ใช้เฉพาะเมื่อ dev)
-  console.log("=== Body Measurements Debug ===");
-  console.log("Current phase:", currentPhase);
-  console.log("Current data:", currentData);
-  console.log("Test results:", testResults);
-  console.log("Test results length:", testResults?.length || 0);
-  console.log("Merged data:", mergedData);
-  console.log("Initial values:", currentInitialValues);
-  console.log("Token exists:", !!token);
-  console.log("=== End Debug ===");
+  // Removed development-only console debug logs
 
   if (shouldBlockAccess) {
     return null;
@@ -474,25 +464,7 @@ export default function BodyMeasurementsPage() {
           )}
         </div>
 
-        {/* Debug Info */}
-        {process.env.NODE_ENV === "development" && (
-          <div className="mb-4 p-4 bg-gray-100 rounded-lg">
-            <h3 className="font-bold mb-2">Debug Information:</h3>
-            <div className="text-sm space-y-1">
-              <div>Phase: {currentPhase}</div>
-              <div>Token: {token ? "Available" : "Missing"}</div>
-              <div>Test Results: {testResults ? `${testResults.length} items` : "None"}</div>
-              <div>Current Data: {currentData ? "Available" : "None"}</div>
-              <div>Merged Data Keys: {mergedData ? Object.keys(mergedData).join(", ") : "None"}</div>
-              {testResults && testResults.length > 0 && (
-                <div>
-                  <div>Test Types: {testResults.map(r => r.testType).join(", ")}</div>
-                  <div>Sample Values: {JSON.stringify(testResults.slice(0, 2), null, 2)}</div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        {/* Debug panel removed from UI */}
 
         <BodyMeasurementFormCard
           key={`${currentPhase}-${currentLastSaved || 'empty'}`}

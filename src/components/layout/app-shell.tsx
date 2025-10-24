@@ -66,8 +66,11 @@ export function AppShell({
     role && role in BASE_NAV ? BASE_NAV[role as keyof typeof BASE_NAV] : [];
 
   const renderNavLink = (item: NavItem, variant: "sidebar" | "mobile") => {
+    // กำหนด active อย่างแม่นยำ: ไม่ให้ "/dashboard" ติด active เมื่ออยู่หน้า "/dashboard/..."
     const isActive =
-      pathname === item.href || pathname.startsWith(`${item.href}/`);
+      item.href === "/dashboard"
+        ? pathname === "/dashboard"
+        : pathname === item.href || pathname.startsWith(`${item.href}/`);
     const Icon = item.icon;
 
     if (variant === "sidebar") {
@@ -161,7 +164,7 @@ export function AppShell({
                   href={item.href}
                   className={cn(
                     "flex flex-shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-all duration-200 min-h-[40px]",
-                    pathname.startsWith(item.href)
+                    (item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href))
                       ? "bg-gradient-to-r from-accent/15 to-accent-light/15 text-accent border border-accent/20 shadow-sm"
                       : "text-muted hover:bg-accent/10 hover:text-primary",
                   )}

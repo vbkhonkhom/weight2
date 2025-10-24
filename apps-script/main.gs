@@ -761,15 +761,15 @@ function handleRequest(method, e) {
 
       case "joinClass":
         return respond(
-          requireAuth(token, "student", (user) => joinClass(user, payload)),
+          requireAuth(token, ["student", "athlete"], (user) => joinClass(user, payload)),
         );
 
       case "recordTest":
         return respond(requireAuth(token, null, (user) => recordTest(user, payload)));
 
       case "studentDashboard":
-        return respond(
-          requireAuth(token, "student", (user) => getStudentDashboard(user)),
+          return respond(
+            requireAuth(token, ["student", "athlete"], (user) => getStudentDashboard(user)),
         );
 
       case "recordBodyMeasurements":
@@ -782,6 +782,11 @@ function handleRequest(method, e) {
       case "getBodyMeasurements":
         return respond(
           requireAuth(token, null, (user) => getBodyMeasurements(user)),
+        );
+
+      case "getUserBodyMeasurements":
+        return respond(
+          requireAuth(token, "instructor", () => getUserBodyMeasurements(e?.parameter?.userId)),
         );
 
       case "getTestResults":
@@ -1102,13 +1107,38 @@ function decodeToken(token) {
   return payload;
 }
 
+/** Normalize internal role values to canonical ids */
+function normalizeRole(r) {
+  const s = String(r || "").trim().toLowerCase();
+  if (["นักเรียน", "student", "std"].indexOf(s) !== -1) return "student";
+  if (["นักกีฬา", "athlete", "ath"].indexOf(s) !== -1) return "athlete";
+  if (["อาจารย์", "instructor", "teacher"].indexOf(s) !== -1) return "instructor";
+  return s;
+}
+
 function requireAuth(token, role, handler) {
   if (!token) throw new Error("Missing token");
   const payload = decodeToken(token);
   const user = findUserById(payload.userId);
   if (!user) throw new Error("User not found");
-  if (role && user.role !== role) throw new Error("Insufficient permissions");
-  return handler(user);
+  // role can be string or array; when provided, user.role must be included
+  if (role) {
+    const userRole = normalizeRole(user.role);
+    if (Array.isArray(role)) {
+      const allowed = role.map(normalizeRole);
+      if (allowed.length > 0 && allowed.indexOf(userRole) === -1) {
+        throw new Error("Insufficient permissions");
+      }
+    } else {
+      if (userRole !== normalizeRole(role)) {
+        throw new Error("Insufficient permissions");
+      }
+    }
+  }
+  return handler({
+    ...user,
+    role: normalizeRole(user.role), // propagate normalized role forward
+  });
 }
 
 /** Normalize gender to 'male' | 'female' */
@@ -1953,6 +1983,26 @@ function getBodyMeasurements(user) {
   return response;
 }
 
+/**
+ * สำหรับอาจารย์: ดึงข้อมูลสัดส่วนร่างกายของนักเรียนรายคน
+ */
+function getUserBodyMeasurements(targetUserId) {
+  const userId = String(targetUserId || "").trim();
+  if (!userId) throw new Error("กรุณาระบุ userId");
+  const records = listBodyMeasurementsForUser(userId);
+  const response = { before: null, after: null };
+
+  records.forEach((record) => {
+    if (record.phase === "before") {
+      response.before = mapBodyMeasurementRecordToResponse(record);
+    } else if (record.phase === "after") {
+      response.after = mapBodyMeasurementRecordToResponse(record);
+    }
+  });
+
+  return response;
+}
+
 function getTestResults(user) {
   const results = listTestResultsForUser(user.id);
   
@@ -2017,13 +2067,15 @@ function getStudentDashboard(user) {
   return {
     results,
     historyByTest: grouped,
-    standards: listStandards("general"),
+    // ส่งเกณฑ์ให้สอดคล้องกับบทบาท: athlete ใช้เกณฑ์นักกีฬา, อื่น ๆ ใช้ general
+    standards: listStandards(user.role === "athlete" ? "athlete" : "general"),
   };
 }
 
 function getInstructorDashboard(user, classId) {
   const classes = listClasses().filter((k) => k.instructor_id === user.id);
-  const students = listUsers().filter((u) => u.role === "student");
+  // รวมทั้งนักเรียนทั่วไปและนักกีฬาในชั้นเรียนเดียวกัน
+  const students = listUsers().filter((u) => u.role === "student" || u.role === "athlete");
   const results = listAllTestResults();
 
   const tests = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
