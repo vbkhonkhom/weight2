@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
+import { ForgotPasswordDialog } from "@/components/ui/forgot-password-dialog";
 import { api } from "@/lib/api";
 import { useSession } from "@/providers/session-provider";
 import { savePendingRegistration } from "@/lib/pending-registration";
@@ -39,6 +40,7 @@ export function LoginForm() {
   const router = useRouter();
   const { setSession } = useSession();
   const [error, setError] = useState<string>();
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
   const form = useForm<LoginSchema>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -103,7 +105,24 @@ export function LoginForm() {
         >
           เข้าสู่ระบบ
         </Button>
+        
+        <div className="text-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowForgotPassword(true)}
+            disabled={form.formState.isSubmitting}
+          >
+            ลืมรหัสผ่าน?
+          </Button>
+        </div>
       </form>
+      
+      <ForgotPasswordDialog
+        isOpen={showForgotPassword}
+        onClose={() => setShowForgotPassword(false)}
+      />
     </div>
   );
 }

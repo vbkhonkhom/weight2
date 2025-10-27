@@ -11,6 +11,10 @@ import {
   type ImportStudentPayload,
   type ImportStudentsRequest,
   type ImportStudentsResponse,
+  type RequestPasswordResetPayload,
+  type RequestPasswordResetResponse,
+  type ResetPasswordPayload,
+  type ResetPasswordResponse,
   type SessionPayload,
   type StudentDashboardPayload,
   type StandardPayload,
@@ -361,12 +365,29 @@ export const api = {
     });
   },
 
-  async changePassword(token: string, payload: ChangePasswordPayload) {
+  async changePassword(token: string, data: ChangePasswordPayload) {
     return callApi<ChangePasswordResponse>({
       action: "changePassword",
       method: "POST",
       token,
-      body: payload as unknown as Record<string, unknown>,
+      body: { ...data },
+    });
+  },
+
+  // Password Reset
+  async requestPasswordReset(data: RequestPasswordResetPayload) {
+    return callApi<RequestPasswordResetResponse>({
+      action: "requestPasswordReset",
+      method: "POST",
+      body: { ...data },
+    });
+  },
+
+  async resetPassword(data: ResetPasswordPayload) {
+    return callApi<ResetPasswordResponse>({
+      action: "resetPassword",
+      method: "POST",
+      body: { ...data },
     });
   },
 
@@ -1080,6 +1101,43 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
         spreadsheetId: "mock-spreadsheet-id",
         spreadsheetUrl: "https://docs.google.com/spreadsheets/d/mock-spreadsheet-id",
         name: "แบบฟอร์มรวบรวมนักศึกษา (Mock)",
+      } as T;
+    }
+    case "requestPasswordReset": {
+      // Simulate rate limiting
+      const email = (body as any)?.email;
+      if (email === "blocked@example.com") {
+        throw new Error("ส่งคำขอบ่อยเกินไป กรุณารอ 15 นาทีแล้วลองใหม่");
+      }
+      
+      return {
+        success: true,
+        message: "หากอีเมลนี้มีในระบบ เราได้ส่งลิงก์รีเซ็ตรหัสผ่านไปแล้ว กรุณาตรวจสอบอีเมลของคุณ"
+      } as T;
+    }
+    case "resetPassword": {
+      const token = (body as any)?.token;
+      const newPassword = (body as any)?.newPassword;
+      
+      if (!token || !newPassword) {
+        throw new Error("ข้อมูลไม่ครบถ้วน");
+      }
+      
+      if (token === "expired-token") {
+        throw new Error("ลิงก์หมดอายุแล้ว กรุณาขอลิงก์ใหม่");
+      }
+      
+      if (token === "used-token") {
+        throw new Error("ลิงก์นี้ถูกใช้แล้ว กรุณาขอลิงก์ใหม่");
+      }
+      
+      if (newPassword.length < 6) {
+        throw new Error("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
+      }
+      
+      return {
+        success: true,
+        message: "รีเซ็ตรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่"
       } as T;
     }
     default:

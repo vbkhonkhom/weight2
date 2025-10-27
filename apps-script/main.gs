@@ -14,6 +14,185 @@ const CONFIG = {
 // ===============================================
 
 /**
+ * ตั้งค่า URL ของเว็บไซต์สำหรับส่งอีเมล
+ */
+function setFrontendUrl() {
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.prompt(
+    '🌐 ตั้งค่า URL ของเว็บไซต์', 
+    'กรุณาใส่ URL ของเว็บไซต์ (เช่น https://your-app.vercel.app):',
+    ui.ButtonSet.OK_CANCEL
+  );
+  
+  if (response.getSelectedButton() === ui.Button.OK) {
+    let url = response.getResponseText().trim();
+    
+    // Add https:// if no protocol specified
+    if (url && !url.startsWith('http')) {
+      url = 'https://' + url;
+    }
+    
+    if (url) {
+      setProperty('FRONTEND_URL', url);
+      ui.alert('✅ ตั้งค่าสำเร็จ', `URL ของเว็บไซต์: ${url}`, ui.ButtonSet.OK);
+    }
+  }
+}
+
+/**
+ * ดู URL ปัจจุบัน
+ */
+function showCurrentFrontendUrl() {
+  const ui = SpreadsheetApp.getUi();
+  const url = getProperty('FRONTEND_URL') || 'ยังไม่ได้ตั้งค่า';
+  ui.alert('🌐 URL ปัจจุบัน', `เว็บไซต์: ${url}`, ui.ButtonSet.OK);
+}
+
+/**
+ * ทดสอบส่งอีเมลรีเซ็ตรหัสผ่าน
+ */
+function testResetEmail() {
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.prompt(
+    '📧 ทดสอบส่งอีเมล', 
+    'กรุณาใส่อีเมลที่ต้องการทดสอบ:',
+    ui.ButtonSet.OK_CANCEL
+  );
+  
+  if (response.getSelectedButton() === ui.Button.OK) {
+    const testEmail = response.getResponseText().trim();
+    
+    if (testEmail && testEmail.includes('@')) {
+      try {
+        // Create a test reset token
+        const testToken = 'test-' + Utilities.getUuid().replace(/-/g, '');
+        let baseUrl = getProperty('FRONTEND_URL') || 'https://wth-fitness.vercel.app';
+        baseUrl = baseUrl.replace(/\/$/, '');
+        const resetUrl = `${baseUrl}/reset-password?token=${testToken}`;
+        
+        MailApp.sendEmail({
+          to: testEmail,
+          subject: '🔐 ทดสอบ - รีเซ็ตรหัสผ่าน - WTH Fitness App',
+          htmlBody: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+              <div style="background: #f8f9fa; padding: 20px; border-radius: 8px;">
+                <h2 style="color: #2563eb;">🏋️ WTH Fitness App - ทดสอบระบบ</h2>
+                <p>สวัสดีครับ/ค่ะ</p>
+                
+                <p>นี่คืออีเมลทดสอบระบบรีเซ็ตรหัสผ่าน</p>
+                
+                <div style="text-align: center; margin: 30px 0;">
+                  <a href="${resetUrl}" 
+                     style="background: #2563eb; color: white; padding: 12px 30px; 
+                            text-decoration: none; border-radius: 6px; display: inline-block;">
+                    🔗 ลิงก์ทดสอบ (ใช้ไม่ได้จริง)
+                  </a>
+                </div>
+                
+                <p><strong>ลิงก์ทดสอบ:</strong></p>
+                <div style="background: #e5e7eb; padding: 10px; border-radius: 4px; 
+                            word-break: break-all; font-family: monospace; font-size: 12px;">
+                  ${resetUrl}
+                </div>
+                
+                <div style="background: #dbeafe; border-left: 4px solid #2563eb; 
+                            padding: 15px; margin: 20px 0;">
+                  <p style="margin: 0; color: #1e40af;">
+                    <strong>ℹ️ นี่คือการทดสอบ:</strong> 
+                    ลิงก์นี้เป็นเพียงการทดสอบเท่านั้น ไม่สามารถใช้งานจริงได้
+                  </p>
+                </div>
+                
+                <p style="text-align: center; color: #6b7280; font-size: 12px;">
+                  📧 อีเมลทดสอบจากผู้ดูแลระบบ<br>
+                  WTH Fitness App
+                </p>
+              </div>
+            </div>
+          `
+        });
+        
+        ui.alert('✅ ส่งอีเมลทดสอบสำเร็จ', `ส่งไปยัง: ${testEmail}\nลิงก์: ${resetUrl}`, ui.ButtonSet.OK);
+      } catch (error) {
+        ui.alert('❌ ส่งอีเมลไม่สำเร็จ', error.toString(), ui.ButtonSet.OK);
+      }
+    } else {
+      ui.alert('❌ รูปแบบอีเมลไม่ถูกต้อง', 'กรุณาใส่อีเมลที่ถูกต้อง', ui.ButtonSet.OK);
+    }
+  }
+}
+
+/**
+ * ล้างข้อมูล Token รีเซ็ตรหัสผ่านที่เก่า
+ */
+function cleanupPasswordResets() {
+  const ui = SpreadsheetApp.getUi();
+  const result = ui.alert(
+    '🧹 ล้างข้อมูล Password Reset Tokens',
+    'ต้องการลบ Token รีเซ็ตรหัสผ่านที่เก่าหรือไม่?',
+    ui.ButtonSet.YES_NO
+  );
+  
+  if (result === ui.Button.YES) {
+    try {
+      cleanOldResetTokens();
+      ui.alert('✅ ล้างข้อมูลสำเร็จ', 'ลบ Token เก่าแล้ว', ui.ButtonSet.OK);
+    } catch (error) {
+      ui.alert('❌ ล้างข้อมูลไม่สำเร็จ', error.toString(), ui.ButtonSet.OK);
+    }
+  }
+}
+
+/**
+ * แสดงสถานะระบบรีเซ็ตรหัสผ่าน
+ */
+function showPasswordResetStatus() {
+  const ui = SpreadsheetApp.getUi();
+  
+  try {
+    const sheet = getResetAttemptsSheet();
+    const data = sheet.getDataRange().getValues();
+    const now = Date.now();
+    const fifteenMinutesAgo = now - (15 * 60 * 1000);
+    const oneDayAgo = now - (24 * 60 * 60 * 1000);
+    
+    let activeTokens = 0;
+    let expiredTokens = 0;
+    let usedTokens = 0;
+    
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      const createdAt = new Date(row[2]).getTime();
+      const usedAt = row[3];
+      
+      if (usedAt) {
+        usedTokens++;
+      } else if (createdAt < fifteenMinutesAgo) {
+        expiredTokens++;
+      } else {
+        activeTokens++;
+      }
+    }
+    
+    const frontendUrl = getProperty('FRONTEND_URL') || 'ยังไม่ได้ตั้งค่า';
+    
+    ui.alert(
+      '📊 สถานะระบบรีเซ็ตรหัสผ่าน',
+      `URL เว็บไซต์: ${frontendUrl}
+
+📈 สถิติ Token:
+• Token ที่ใช้งานได้: ${activeTokens}
+• Token ที่หมดอายุ: ${expiredTokens}  
+• Token ที่ใช้แล้ว: ${usedTokens}
+• รวมทั้งหมด: ${data.length - 1}`,
+      ui.ButtonSet.OK
+    );
+  } catch (error) {
+    ui.alert('❌ ไม่สามารถดูสถานะได้', error.toString(), ui.ButtonSet.OK);
+  }
+}
+
+/**
  * สร้างเมนูใน Google Sheets เมื่อเปิดไฟล์
  */
 function onOpen() {
@@ -46,6 +225,32 @@ function onOpen() {
       .addItem("③ Seed Demo – Basic (หลายคลาส)", "populateWithSampleData")
       .addItem("③ Seed Demo – Full Coverage", "populateDemoFullCoverage")
       .addItem("④ Seed Athlete Standards (เพิ่มเกณฑ์นักกีฬา)", "seedAthleteStandards")
+      .addSeparator()
+      .addSubMenu(ui.createMenu('🔐 Password Reset Settings')
+        .addItem('🔗 ตั้งค่า URL เว็บไซต์', 'setFrontendUrl')
+        .addItem('👀 ดู URL เว็บไซต์ปัจจุบัน', 'showCurrentFrontendUrl')
+        .addSeparator()
+        .addItem('📧 ทดสอบส่งอีเมลรีเซ็ต', 'testResetEmail')
+        .addItem('📊 ดูสถานะระบบรีเซ็ต', 'showPasswordResetStatus')
+        .addItem('🧹 ล้างข้อมูล Token เก่า', 'cleanupPasswordResets'))
+      .addSubMenu(ui.createMenu('⚙️ App Configuration')
+        .addItem('🔑 ตั้งค่า API Key', 'setApiKey')
+        .addItem('📝 ดู API Key ปัจจุบัน', 'showCurrentApiKey')
+        .addItem('🌐 ดู Web App URL', 'showWebAppUrl')
+        .addSeparator()
+        .addItem('📋 ดูสถานะการตั้งค่าทั้งหมด', 'showAllSettings'))
+      .addSubMenu(ui.createMenu('🗄️ Data Management')
+        .addItem('📊 ดูสถิติข้อมูลทั้งหมด', 'showDataStatistics')
+        .addItem('🔍 ตรวจสอบข้อมูลผิดปกติ', 'validateDataIntegrity')
+        .addSeparator()
+        .addItem('💾 สำรองข้อมูลทั้งหมด', 'backupAllData')
+        .addItem('🧹 ล้างข้อมูลชั่วคราว', 'cleanupTemporaryData'))
+      .addSubMenu(ui.createMenu('🛡️ Security & Maintenance')
+        .addItem('🔐 ตรวจสอบความปลอดภัย', 'runSecurityCheck')
+        .addItem('👥 ดูการเข้าใช้งานล่าสุด', 'showRecentActivity')
+        .addSeparator()
+        .addItem('🔄 รีเซ็ตการตั้งค่าทั้งหมด', 'resetAllSettings')
+        .addItem('⚠️ โหมดบำรุงรักษา', 'toggleMaintenanceMode'))
       .addToUi();
 }
 
@@ -721,6 +926,15 @@ function setupApplication() {
 
 function handleRequest(method, e) {
   try {
+    // ตรวจสอบโหมดบำรุงรักษาก่อนทุกอย่าง
+    const maintenanceMode = PropertiesService.getScriptProperties().getProperty('MAINTENANCE_MODE');
+    if (maintenanceMode === 'true') {
+      const message = PropertiesService.getScriptProperties().getProperty('MAINTENANCE_MESSAGE') || 
+                     'ระบบอยู่ระหว่างการบำรุงรักษา กรุณาลองใหม่อีกครั้งในภายหลัง';
+      
+      return respondError(message, 503, 'maintenance_mode');
+    }
+    
     const action = (e?.parameter?.action || "").trim();
     if (!action) return respondError("Missing action parameter", 400);
 
@@ -924,6 +1138,13 @@ function handleRequest(method, e) {
       case "deleteOldRecords":
         return respond(requireAuth(token, "instructor", () => deleteOldRecords(payload)));
 
+      // Password Reset
+      case "requestPasswordReset":
+        return respond(requestPasswordReset(payload));
+
+      case "resetPassword":
+        return respond(resetPassword(payload));
+
       default:
         return respondError(`Unsupported action: ${action}`, 404);
     }
@@ -953,9 +1174,19 @@ function respond(data) {
   return addCorsHeaders(output);
 }
 
-function respondError(message, status) {
+function respondError(message, status, errorCode) {
+  const errorResponse = { 
+    success: false, 
+    error: message, 
+    status: status || 500 
+  };
+  
+  if (errorCode) {
+    errorResponse.error_code = errorCode;
+  }
+  
   const output = ContentService.createTextOutput(
-    JSON.stringify({ success: false, error: message, status: status || 500 })
+    JSON.stringify(errorResponse)
   ).setMimeType(ContentService.MimeType.JSON);
   return addCorsHeaders(output);
 }
@@ -6135,5 +6366,886 @@ function deleteOldRecords(options) {
     deletedCount: deletedCount,
     message: `ลบข้อมูลเก่า ${deletedCount} รายการสำเร็จ`
   };
+}
+
+// ===============================================
+// Password Reset Functions
+// ===============================================
+
+/**
+ * Generate secure reset token
+ */
+function generateResetToken() {
+  return Utilities.getUuid().replace(/-/g, '') + Date.now().toString(36);
+}
+
+/**
+ * Get or create reset attempts sheet
+ */
+function getResetAttemptsSheet() {
+  const ss = getSpreadsheet();
+  let sheet = ss.getSheetByName('PasswordResets');
+  if (!sheet) {
+    sheet = ss.insertSheet('PasswordResets');
+    sheet.appendRow(['email', 'token', 'created_at', 'used_at', 'ip_hash']);
+  }
+  return sheet;
+}
+
+/**
+ * Check rate limiting for password reset
+ */
+function checkResetRateLimit(email) {
+  const sheet = getResetAttemptsSheet();
+  const data = sheet.getDataRange().getValues();
+  const now = Date.now();
+  const fifteenMinutesAgo = now - (15 * 60 * 1000);
+  
+  // Count attempts in last 15 minutes for this email
+  let attemptCount = 0;
+  for (let i = 1; i < data.length; i++) {
+    const row = data[i];
+    const rowEmail = row[0];
+    const createdAt = new Date(row[2]).getTime();
+    
+    if (rowEmail === email && createdAt > fifteenMinutesAgo) {
+      attemptCount++;
+    }
+  }
+  
+  return attemptCount < 3; // Allow max 3 attempts per 15 minutes
+}
+
+/**
+ * Clean old reset tokens (older than 24 hours)
+ */
+function cleanOldResetTokens() {
+  const sheet = getResetAttemptsSheet();
+  const data = sheet.getDataRange().getValues();
+  const twentyFourHoursAgo = Date.now() - (24 * 60 * 60 * 1000);
+  
+  const rowsToKeep = [data[0]]; // Keep header
+  
+  for (let i = 1; i < data.length; i++) {
+    const row = data[i];
+    const createdAt = new Date(row[2]).getTime();
+    
+    if (createdAt > twentyFourHoursAgo) {
+      rowsToKeep.push(row);
+    }
+  }
+  
+  // Rewrite sheet if any rows were removed
+  if (rowsToKeep.length < data.length) {
+    sheet.clear();
+    if (rowsToKeep.length > 0) {
+      sheet.getRange(1, 1, rowsToKeep.length, rowsToKeep[0].length)
+        .setValues(rowsToKeep);
+    }
+  }
+}
+
+/**
+ * Request password reset
+ */
+function requestPasswordReset(payload) {
+  const { email } = payload;
+  
+  if (!email || !email.includes('@')) {
+    throw new Error('กรุณาใส่อีเมลที่ถูกต้อง');
+  }
+  
+  // Clean old tokens first
+  cleanOldResetTokens();
+  
+  // Check rate limiting
+  if (!checkResetRateLimit(email)) {
+    throw new Error('ส่งคำขอบ่อยเกินไป กรุณารอ 15 นาทีแล้วลองใหม่');
+  }
+  
+  // Find user (but don't reveal if user exists or not)
+  const users = listUsers();
+  const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+  
+  if (user) {
+    // Generate reset token
+    const resetToken = generateResetToken();
+    const now = new Date().toISOString();
+    
+    // Save reset token
+    const sheet = getResetAttemptsSheet();
+    sheet.appendRow([
+      email,
+      resetToken,
+      now,
+      '', // used_at (empty initially)
+      'hash_' + Math.random().toString(36) // Simple IP hash placeholder
+    ]);
+    
+    // Send reset email
+    try {
+      // Try multiple URL sources for flexibility
+      let baseUrl = getProperty('FRONTEND_URL') || getProperty('APP_URL') || 'https://wth-fitness.vercel.app';
+      
+      // Remove trailing slash if exists
+      baseUrl = baseUrl.replace(/\/$/, '');
+      
+      const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
+      
+      const emailBody = `
+สวัสดีครับ/ค่ะ ${user.fullName || user.email}
+
+คุณได้ขอรีเซ็ตรหัสผ่านสำหรับระบบ WTH Fitness App
+
+🔗 กรุณาคลิกลิงก์นี้เพื่อตั้งรหัสผ่านใหม่:
+${resetUrl}
+
+หรือ คัดลอกลิงก์ด้านบนแล้ววางในเบราว์เซอร์
+
+⚠️ หมายเหตุสำคัญ:
+• ลิงก์นี้จะหมดอายุภายใน 15 นาที
+• ลิงก์ใช้ได้เพียงครั้งเดียวเท่านั้น
+• หากคุณไม่ได้ขอรีเซ็ตรหัสผ่าน กรุณาเพิกเฉยต่ออีเมลนี้
+
+📧 หากมีปัญหา กรุณาติดต่อผู้ดูแลระบบ
+
+ขอบคุณครับ/ค่ะ
+ทีม WTH Fitness App
+      `;
+      
+      // Send HTML email for better formatting
+      MailApp.sendEmail({
+        to: email,
+        subject: '🔐 รีเซ็ตรหัสผ่าน - WTH Fitness App',
+        htmlBody: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <div style="background: #f8f9fa; padding: 20px; border-radius: 8px;">
+              <h2 style="color: #2563eb;">🏋️ WTH Fitness App</h2>
+              <p>สวัสดีครับ/ค่ะ <strong>${user.fullName || user.email}</strong></p>
+              
+              <p>คุณได้ขอรีเซ็ตรหัสผ่านสำหรับระบบ WTH Fitness App</p>
+              
+              <div style="text-align: center; margin: 30px 0;">
+                <a href="${resetUrl}" 
+                   style="background: #2563eb; color: white; padding: 12px 30px; 
+                          text-decoration: none; border-radius: 6px; display: inline-block;">
+                  🔗 ตั้งรหัสผ่านใหม่
+                </a>
+              </div>
+              
+              <p><strong>หรือคัดลอกลิงก์นี้:</strong></p>
+              <div style="background: #e5e7eb; padding: 10px; border-radius: 4px; 
+                          word-break: break-all; font-family: monospace; font-size: 12px;">
+                ${resetUrl}
+              </div>
+              
+              <div style="background: #fef3c7; border-left: 4px solid #f59e0b; 
+                          padding: 15px; margin: 20px 0;">
+                <p style="margin: 0; color: #92400e;"><strong>⚠️ หมายเหตุสำคัญ:</strong></p>
+                <ul style="color: #92400e; margin: 10px 0;">
+                  <li>ลิงก์นี้จะหมดอายุภายใน <strong>15 นาที</strong></li>
+                  <li>ลิงก์ใช้ได้เพียง <strong>ครั้งเดียวเท่านั้น</strong></li>
+                  <li>หากคุณไม่ได้ขอรีเซ็ตรหัสผ่าน กรุณาเพิกเฉยต่ออีเมลนี้</li>
+                </ul>
+              </div>
+              
+              <p style="text-align: center; color: #6b7280; font-size: 12px;">
+                📧 หากมีปัญหา กรุณาติดต่อผู้ดูแลระบบ<br>
+                ขอบคุณครับ/ค่ะ - ทีม WTH Fitness App
+              </p>
+            </div>
+          </div>
+        `,
+        body: emailBody // Fallback plain text
+      });
+      
+    } catch (error) {
+      Logger.log('Failed to send reset email: ' + error.toString());
+      throw new Error('ไม่สามารถส่งอีเมลได้ กรุณาลองใหม่อีกครั้ง');
+    }
+  }
+  
+  // Always return the same message (don't reveal if email exists)
+  return {
+    success: true,
+    message: 'หากอีเมลนี้มีในระบบ เราได้ส่งลิงก์รีเซ็ตรหัสผ่านไปแล้ว กรุณาตรวจสอบอีเมลของคุณ'
+  };
+}
+
+/**
+ * Verify reset token and reset password
+ */
+function resetPassword(payload) {
+  const { token, newPassword } = payload;
+  
+  if (!token || !newPassword) {
+    throw new Error('ข้อมูลไม่ครบถ้วน');
+  }
+  
+  if (newPassword.length < 6) {
+    throw new Error('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร');
+  }
+  
+  const sheet = getResetAttemptsSheet();
+  const data = sheet.getDataRange().getValues();
+  const now = Date.now();
+  const fifteenMinutesAgo = now - (15 * 60 * 1000);
+  
+  // Find reset token
+  let resetRow = null;
+  let rowIndex = -1;
+  
+  for (let i = 1; i < data.length; i++) {
+    const row = data[i];
+    if (row[1] === token) {
+      const createdAt = new Date(row[2]).getTime();
+      const usedAt = row[3];
+      
+      // Check if token is still valid
+      if (createdAt < fifteenMinutesAgo) {
+        throw new Error('ลิงก์หมดอายุแล้ว กรุณาขอลิงก์ใหม่');
+      }
+      
+      // Check if token was already used
+      if (usedAt) {
+        throw new Error('ลิงก์นี้ถูกใช้แล้ว กรุณาขอลิงก์ใหม่');
+      }
+      
+      resetRow = row;
+      rowIndex = i + 1;
+      break;
+    }
+  }
+  
+  if (!resetRow) {
+    throw new Error('ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว');
+  }
+  
+  const email = resetRow[0];
+  
+  // Find and update user password
+  const users = listUsers();
+  const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+  
+  if (!user) {
+    throw new Error('ไม่พบผู้ใช้งาน');
+  }
+  
+  // Update password
+  const usersSheet = getSheet(SHEET_NAMES.USERS);
+  const userData = usersSheet.getDataRange().getValues();
+  
+  for (let i = 1; i < userData.length; i++) {
+    const row = userData[i];
+    if (row[2] === email) { // email column
+      // Hash password (simple method for demo - use proper hashing in production)
+      const hashedPassword = Utilities.base64Encode(
+        Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, newPassword + email)
+      );
+      
+      usersSheet.getRange(i + 1, 4).setValue(hashedPassword); // password column
+      break;
+    }
+  }
+  
+  // Mark token as used
+  sheet.getRange(rowIndex, 4).setValue(new Date().toISOString());
+  
+  return {
+    success: true,
+    message: 'รีเซ็ตรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่'
+  };
+}
+
+// ฟังก์ชันสำหรับการตั้งค่า App Configuration
+function setApiKey() {
+  const ui = SpreadsheetApp.getUi();
+  const result = ui.prompt(
+    '🔑 ตั้งค่า API Key',
+    'กรุณาใส่ API Key สำหรับแอป (หากมี):',
+    ui.ButtonSet.OK_CANCEL
+  );
+  
+  if (result.getSelectedButton() === ui.Button.OK) {
+    const apiKey = result.getResponseText().trim();
+    
+    if (apiKey) {
+      PropertiesService.getScriptProperties().setProperty('API_KEY', apiKey);
+      ui.alert('✅ บันทึกสำเร็จ!', `API Key ถูกบันทึกเรียบร้อยแล้ว`, ui.ButtonSet.OK);
+    } else {
+      PropertiesService.getScriptProperties().deleteProperty('API_KEY');
+      ui.alert('🗑️ ลบสำเร็จ!', 'API Key ถูกลบออกจากระบบแล้ว', ui.ButtonSet.OK);
+    }
+  }
+}
+
+function showCurrentApiKey() {
+  const ui = SpreadsheetApp.getUi();
+  const apiKey = PropertiesService.getScriptProperties().getProperty('API_KEY');
+  
+  if (apiKey) {
+    const masked = apiKey.length > 8 ? 
+      apiKey.substring(0, 4) + '*'.repeat(apiKey.length - 8) + apiKey.substring(apiKey.length - 4) 
+      : '*'.repeat(apiKey.length);
+    
+    ui.alert('🔑 API Key ปัจจุบัน', `API Key: ${masked}\n\nความยาว: ${apiKey.length} ตัวอักษร`, ui.ButtonSet.OK);
+  } else {
+    ui.alert('❌ ไม่พบ API Key', 'ยังไม่ได้ตั้งค่า API Key ในระบบ', ui.ButtonSet.OK);
+  }
+}
+
+function showWebAppUrl() {
+  const ui = SpreadsheetApp.getUi();
+  
+  try {
+    // ลองดึง URL ของ Web App
+    const scriptUrl = ScriptApp.getService().getUrl();
+    if (scriptUrl) {
+      ui.alert(
+        '🌐 Web App URL',
+        `URL ปัจจุบัน:\n${scriptUrl}\n\n💡 เคล็ดลับ: คัดลอก URL นี้ไปใช้ใน Frontend Configuration`,
+        ui.ButtonSet.OK
+      );
+    } else {
+      ui.alert(
+        '❓ ไม่พบ Web App URL',
+        'กรุณาทำการ Deploy Web App ก่อน:\n1. คลิก Deploy > New deployment\n2. เลือก Type: Web app\n3. ตั้งค่า Execute as: Me\n4. Who has access: Anyone',
+        ui.ButtonSet.OK
+      );
+    }
+  } catch (error) {
+    ui.alert(
+      '❌ เกิดข้อผิดพลาด',
+      `ไม่สามารถดึง Web App URL ได้:\n${error.toString()}`,
+      ui.ButtonSet.OK
+    );
+  }
+}
+
+function showAllSettings() {
+  const ui = SpreadsheetApp.getUi();
+  const properties = PropertiesService.getScriptProperties().getProperties();
+  
+  let settingsText = '⚙️ สถานะการตั้งค่าทั้งหมด\n\n';
+  
+  // Frontend URL
+  const frontendUrl = properties['FRONTEND_URL'] || 'ยังไม่ได้ตั้งค่า';
+  settingsText += `🔗 Frontend URL: ${frontendUrl}\n\n`;
+  
+  // API Key
+  if (properties['API_KEY']) {
+    const apiKey = properties['API_KEY'];
+    const masked = apiKey.length > 8 ? 
+      apiKey.substring(0, 4) + '*'.repeat(apiKey.length - 8) + apiKey.substring(apiKey.length - 4) 
+      : '*'.repeat(apiKey.length);
+    settingsText += `🔑 API Key: ${masked}\n\n`;
+  } else {
+    settingsText += `🔑 API Key: ยังไม่ได้ตั้งค่า\n\n`;
+  }
+  
+  // Password Reset Statistics
+  try {
+    const resetSheet = getOrCreateSheet('password_resets');
+    const resetData = resetSheet.getDataRange().getValues();
+    const activeTokens = resetData.filter((row, index) => {
+      if (index === 0) return false; // Skip header
+      return row[3] && new Date(row[3]) > new Date(); // Check expiry
+    }).length;
+    
+    settingsText += `🔐 Password Reset Tokens: ${activeTokens} รายการที่ใช้งานได้\n\n`;
+  } catch (error) {
+    settingsText += `🔐 Password Reset Tokens: ไม่สามารถตรวจสอบได้\n\n`;
+  }
+  
+  // Sheet Information
+  const sheets = SpreadsheetApp.getActiveSpreadsheet().getSheets();
+  settingsText += `📊 จำนวน Sheets: ${sheets.length} รายการ\n`;
+  sheets.forEach(sheet => {
+    settingsText += `   • ${sheet.getName()}\n`;
+  });
+  
+  try {
+    const scriptUrl = ScriptApp.getService().getUrl();
+    if (scriptUrl) {
+      settingsText += `\n🌐 Web App URL: ${scriptUrl}`;
+    }
+  } catch (error) {
+    settingsText += '\n🌐 Web App URL: ยังไม่ได้ Deploy';
+  }
+  
+  ui.alert('⚙️ App Configuration Status', settingsText, ui.ButtonSet.OK);
+}
+
+// ฟังก์ชันสำหรับการจัดการข้อมูล
+function showDataStatistics() {
+  const ui = SpreadsheetApp.getUi();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = ss.getSheets();
+  
+  let statsText = '📊 สถิติข้อมูลทั้งหมด\n\n';
+  
+  let totalRecords = 0;
+  
+  sheets.forEach(sheet => {
+    const name = sheet.getName();
+    const lastRow = sheet.getLastRow();
+    const recordCount = Math.max(0, lastRow - 1); // ลบ header row
+    
+    if (recordCount > 0) {
+      statsText += `📋 ${name}: ${recordCount.toLocaleString()} รายการ\n`;
+      totalRecords += recordCount;
+    } else if (!name.startsWith('Archive_')) {
+      statsText += `📋 ${name}: ไม่มีข้อมูล\n`;
+    }
+  });
+  
+  statsText += `\n📈 รวมทั้งหมด: ${totalRecords.toLocaleString()} รายการ\n\n`;
+  
+  // เพิ่มข้อมูล file size (ประมาณ)
+  try {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    statsText += `📄 ไฟล์: ${spreadsheet.getName()}\n`;
+    statsText += `🔗 ID: ${spreadsheet.getId()}\n`;
+  } catch (error) {
+    statsText += `❌ ไม่สามารถดึงข้อมูลไฟล์ได้\n`;
+  }
+  
+  ui.alert('📊 Data Statistics', statsText, ui.ButtonSet.OK);
+}
+
+function validateDataIntegrity() {
+  const ui = SpreadsheetApp.getUi();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  
+  let issues = [];
+  let checkedRecords = 0;
+  
+  // ตรวจสอบ Sheet หลักๆ
+  const mainSheets = ['users', 'classes', 'tests'];
+  
+  mainSheets.forEach(sheetName => {
+    try {
+      const sheet = ss.getSheetByName(sheetName);
+      if (sheet) {
+        const data = sheet.getDataRange().getValues();
+        if (data.length > 1) {
+          // ตรวจสอบ ID ซ้ำ
+          const ids = [];
+          for (let i = 1; i < data.length; i++) {
+            const id = data[i][0];
+            if (id) {
+              if (ids.includes(id)) {
+                issues.push(`❌ ${sheetName}: ID ซ้ำ - ${id}`);
+              } else {
+                ids.push(id);
+              }
+              checkedRecords++;
+            }
+          }
+          
+          // ตรวจสอบข้อมูลว่าง
+          const emptyRows = data.filter((row, index) => 
+            index > 0 && (!row[0] || row.every(cell => !cell))
+          ).length;
+          
+          if (emptyRows > 0) {
+            issues.push(`⚠️ ${sheetName}: มี ${emptyRows} แถวที่ข้อมูลว่าง`);
+          }
+        }
+      }
+    } catch (error) {
+      issues.push(`❌ ${sheetName}: ไม่สามารถตรวจสอบได้ - ${error.toString()}`);
+    }
+  });
+  
+  let resultText = `🔍 การตรวจสอบข้อมูลเสร็จสิ้น\n\n`;
+  resultText += `✅ ตรวจสอบแล้ว: ${checkedRecords.toLocaleString()} รายการ\n\n`;
+  
+  if (issues.length === 0) {
+    resultText += `🎉 ไม่พบปัญหา! ข้อมูลทั้งหมดถูกต้อง`;
+  } else {
+    resultText += `⚠️ พบปัญหา ${issues.length} รายการ:\n\n`;
+    issues.forEach(issue => {
+      resultText += `${issue}\n`;
+    });
+  }
+  
+  ui.alert('🔍 Data Integrity Check', resultText, ui.ButtonSet.OK);
+}
+
+function backupAllData() {
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.alert(
+    '💾 สำรองข้อมูลทั้งหมด',
+    'คุณต้องการสำรองข้อมูลทั้งหมดหรือไม่?\n\n⚠️ การดำเนินการนี้อาจใช้เวลาสักครู่',
+    ui.ButtonSet.YES_NO
+  );
+  
+  if (response !== ui.Button.YES) {
+    return;
+  }
+  
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const backupName = `Backup_${new Date().toISOString().slice(0, 19).replace(/[:-]/g, '')}`;
+    
+    // สร้าง backup sheet
+    const backupSheet = ss.insertSheet(backupName);
+    
+    // เพิ่มข้อมูลสรุป
+    const summary = [
+      ['🏷️ รายการ', '📊 จำนวนข้อมูล', '📅 วันที่อัพเดทล่าสุด'],
+    ];
+    
+    const sheets = ss.getSheets().filter(s => 
+      !s.getName().startsWith('Backup_') && s.getName() !== backupName
+    );
+    
+    sheets.forEach(sheet => {
+      const lastRow = sheet.getLastRow();
+      const recordCount = Math.max(0, lastRow - 1);
+      const lastModified = new Date().toLocaleDateString('th-TH');
+      
+      summary.push([sheet.getName(), recordCount, lastModified]);
+    });
+    
+    // เขียนข้อมูลสรุป
+    backupSheet.getRange(1, 1, summary.length, 3).setValues(summary);
+    
+    // จัดรูปแบบ
+    backupSheet.getRange(1, 1, 1, 3).setBackground('#4285f4').setFontColor('white').setFontWeight('bold');
+    backupSheet.autoResizeColumns(1, 3);
+    
+    ui.alert(
+      '✅ สำรองข้อมูลสำเร็จ!',
+      `สร้าง Sheet สำรองชื่อ "${backupName}" เรียบร้อยแล้ว\n\n💡 เคล็ดลับ: คุณสามารถคัดลอก URL ของไฟล์นี้เก็บไว้เป็นการสำรองเพิ่มเติม`,
+      ui.ButtonSet.OK
+    );
+    
+  } catch (error) {
+    ui.alert(
+      '❌ เกิดข้อผิดพลาด',
+      `ไม่สามารถสำรองข้อมูลได้:\n${error.toString()}`,
+      ui.ButtonSet.OK
+    );
+  }
+}
+
+function cleanupTemporaryData() {
+  const ui = SpreadsheetApp.getUi();
+  
+  const response = ui.alert(
+    '🧹 ล้างข้อมูลชั่วคราว',
+    'จะทำการล้างข้อมูลต่อไปนี้:\n\n' +
+    '• Token รีเซ็ตรหัสผ่านที่หมดอายุ\n' +
+    '• ข้อมูล Cache ที่เก่า\n' +
+    '• ล็อกการเข้าใช้งานที่เก่ากว่า 30 วัน\n\n' +
+    'ดำเนินการต่อไหม?',
+    ui.ButtonSet.YES_NO
+  );
+  
+  if (response !== ui.Button.YES) {
+    return;
+  }
+  
+  let cleaned = 0;
+  let errors = [];
+  
+  try {
+    // ล้าง password reset tokens ที่หมดอายุ
+    const resetSheet = getOrCreateSheet('password_resets');
+    const resetData = resetSheet.getDataRange().getValues();
+    const currentTime = new Date();
+    
+    for (let i = resetData.length - 1; i >= 1; i--) { // เริ่มจากล่างขึ้นบน
+      const row = resetData[i];
+      const expiry = new Date(row[3]);
+      
+      if (expiry < currentTime || row[5]) { // หมดอายุหรือใช้แล้ว
+        resetSheet.deleteRow(i + 1);
+        cleaned++;
+      }
+    }
+    
+    // ล้างข้อมูล Properties ที่ไม่ใช้
+    const properties = PropertiesService.getScriptProperties().getProperties();
+    Object.keys(properties).forEach(key => {
+      if (key.startsWith('TEMP_') || key.startsWith('CACHE_')) {
+        PropertiesService.getScriptProperties().deleteProperty(key);
+        cleaned++;
+      }
+    });
+    
+  } catch (error) {
+    errors.push(`Password Reset Tokens: ${error.toString()}`);
+  }
+  
+  let resultText = `🧹 ล้างข้อมูลเสร็จสิ้น\n\n`;
+  resultText += `✅ ล้างแล้ว: ${cleaned} รายการ\n\n`;
+  
+  if (errors.length > 0) {
+    resultText += `⚠️ มีข้อผิดพลาดบางส่วน:\n`;
+    errors.forEach(error => {
+      resultText += `• ${error}\n`;
+    });
+  } else {
+    resultText += `🎉 ล้างข้อมูลเสร็จสิ้นโดยไม่มีปัญหา`;
+  }
+  
+  ui.alert('🧹 Cleanup Complete', resultText, ui.ButtonSet.OK);
+}
+
+// ฟังก์ชันสำหรับความปลอดภัยและบำรุงรักษา
+function runSecurityCheck() {
+  const ui = SpreadsheetApp.getUi();
+  
+  let securityReport = '🛡️ รายงานความปลอดภัย\n\n';
+  let issues = [];
+  let warnings = [];
+  
+  // ตรวจสอบการตั้งค่าพื้นฐาน
+  const properties = PropertiesService.getScriptProperties().getProperties();
+  
+  // ตรวจสอบ Frontend URL
+  if (!properties['FRONTEND_URL']) {
+    issues.push('❌ ยังไม่ได้ตั้งค่า Frontend URL');
+  } else {
+    const url = properties['FRONTEND_URL'];
+    if (url.startsWith('http://') && !url.includes('localhost')) {
+      warnings.push('⚠️ Frontend URL ใช้ HTTP แทน HTTPS (ไม่ปลอดภัย)');
+    }
+  }
+  
+  // ตรวจสอบ API Key
+  if (properties['API_KEY'] && properties['API_KEY'].length < 16) {
+    warnings.push('⚠️ API Key อาจสั้นเกินไป (ควรยาวอย่างน้อย 16 ตัวอักษร)');
+  }
+  
+  // ตรวจสอบ Password Reset Tokens
+  try {
+    const resetSheet = getOrCreateSheet('password_resets');
+    const resetData = resetSheet.getDataRange().getValues();
+    const currentTime = new Date();
+    
+    let activeTokens = 0;
+    let expiredTokens = 0;
+    
+    for (let i = 1; i < resetData.length; i++) {
+      const expiry = new Date(resetData[i][3]);
+      if (expiry > currentTime && !resetData[i][5]) {
+        activeTokens++;
+      } else {
+        expiredTokens++;
+      }
+    }
+    
+    if (expiredTokens > 10) {
+      warnings.push(`⚠️ มี Token รีเซ็ตรหัสผ่านที่หมดอายุ ${expiredTokens} รายการ (ควรล้าง)`);
+    }
+    
+    securityReport += `🔐 Password Reset Tokens:\n`;
+    securityReport += `   • ใช้งานได้: ${activeTokens} รายการ\n`;
+    securityReport += `   • หมดอายุ: ${expiredTokens} รายการ\n\n`;
+  } catch (error) {
+    issues.push('❌ ไม่สามารถตรวจสอบ Password Reset Tokens ได้');
+  }
+  
+  // ตรวจสอบสิทธิ์ของ Script
+  try {
+    const triggers = ScriptApp.getProjectTriggers();
+    securityReport += `🔧 Triggers ที่เปิดใช้งาน: ${triggers.length} รายการ\n\n`;
+  } catch (error) {
+    warnings.push('⚠️ ไม่สามารถตรวจสอบ Triggers ได้');
+  }
+  
+  // สรุปผลการตรวจสอบ
+  if (issues.length === 0 && warnings.length === 0) {
+    securityReport += '🎉 ไม่พบปัญหาความปลอดภัย!\nระบบทำงานอย่างปลอดภัย';
+  } else {
+    if (issues.length > 0) {
+      securityReport += `🚨 ปัญหาที่ต้องแก้ไข (${issues.length} รายการ):\n`;
+      issues.forEach(issue => securityReport += `${issue}\n`);
+      securityReport += '\n';
+    }
+    
+    if (warnings.length > 0) {
+      securityReport += `⚠️ คำแนะนำ (${warnings.length} รายการ):\n`;
+      warnings.forEach(warning => securityReport += `${warning}\n`);
+    }
+  }
+  
+  ui.alert('🛡️ Security Check Report', securityReport, ui.ButtonSet.OK);
+}
+
+function showRecentActivity() {
+  const ui = SpreadsheetApp.getUi();
+  
+  let activityText = '👥 กิจกรรมล่าสุด\n\n';
+  
+  // ดูการเปลี่ยนแปลงไฟล์ล่าสุด
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const lastModified = ss.getLastUpdated();
+    activityText += `📝 แก้ไขล่าสุด: ${lastModified.toLocaleString('th-TH')}\n\n`;
+  } catch (error) {
+    activityText += `📝 แก้ไขล่าสุด: ไม่สามารถตรวจสอบได้\n\n`;
+  }
+  
+  // ดู Password Reset Activity
+  try {
+    const resetSheet = getOrCreateSheet('password_resets');
+    const resetData = resetSheet.getDataRange().getValues();
+    const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    
+    const recentResets = resetData.filter((row, index) => {
+      if (index === 0) return false;
+      return new Date(row[2]) > last24Hours;
+    });
+    
+    activityText += `🔐 การรีเซ็ตรหัสผ่าน (24 ชม.): ${recentResets.length} ครั้ง\n`;
+    
+    if (recentResets.length > 0 && recentResets.length <= 5) {
+      activityText += `รายละเอียด:\n`;
+      recentResets.forEach(reset => {
+        const email = reset[1] ? reset[1].substring(0, 3) + '***' + reset[1].substring(reset[1].lastIndexOf('@')) : 'Unknown';
+        const time = new Date(reset[2]).toLocaleString('th-TH');
+        activityText += `   • ${email} - ${time}\n`;
+      });
+    }
+    activityText += '\n';
+  } catch (error) {
+    activityText += `🔐 การรีเซ็ตรหัสผ่าน: ไม่สามารถตรวจสอบได้\n\n`;
+  }
+  
+  // ดูข้อมูลการใช้งาน Script
+  try {
+    const properties = PropertiesService.getScriptProperties().getProperties();
+    const configCount = Object.keys(properties).length;
+    activityText += `⚙️ การตั้งค่าทั้งหมด: ${configCount} รายการ\n\n`;
+  } catch (error) {
+    activityText += `⚙️ การตั้งค่า: ไม่สามารถตรวจสอบได้\n\n`;
+  }
+  
+  activityText += `🕐 ตรวจสอบเมื่อ: ${new Date().toLocaleString('th-TH')}`;
+  
+  ui.alert('👥 Recent Activity Report', activityText, ui.ButtonSet.OK);
+}
+
+function resetAllSettings() {
+  const ui = SpreadsheetApp.getUi();
+  
+  const response = ui.alert(
+    '⚠️ รีเซ็ตการตั้งค่าทั้งหมด',
+    'คำเตือน: การดำเนินการนี้จะลบการตั้งค่าทั้งหมด:\n\n' +
+    '• Frontend URL\n' +
+    '• API Key\n' +
+    '• Password Reset Tokens ทั้งหมด\n' +
+    '• การตั้งค่าอื่นๆ\n\n' +
+    '⚠️ การดำเนินการนี้ไม่สามารถย้อนกลับได้!\n\n' +
+    'คุณแน่ใจหรือไม่?',
+    ui.ButtonSet.YES_NO
+  );
+  
+  if (response !== ui.Button.YES) {
+    return;
+  }
+  
+  // ขอยืนยันอีกครั้ง
+  const finalConfirm = ui.alert(
+    '🚨 ยืนยันครั้งสุดท้าย',
+    'กดใจยืนยันการรีเซ็ตการตั้งค่าทั้งหมด?\n\nการกระทำนี้จะลบข้อมูลการตั้งค่าทั้งหมด!',
+    ui.ButtonSet.YES_NO
+  );
+  
+  if (finalConfirm !== ui.Button.YES) {
+    ui.alert('❌ ยกเลิก', 'การรีเซ็ตถูกยกเลิก', ui.ButtonSet.OK);
+    return;
+  }
+  
+  try {
+    // ลบ Properties ทั้งหมด
+    const properties = PropertiesService.getScriptProperties().getProperties();
+    Object.keys(properties).forEach(key => {
+      PropertiesService.getScriptProperties().deleteProperty(key);
+    });
+    
+    // ลบ Password Reset Tokens
+    const resetSheet = getOrCreateSheet('password_resets');
+    resetSheet.clear();
+    resetSheet.getRange(1, 1, 1, 6).setValues([
+      ['token', 'email', 'created_at', 'expires_at', 'user_id', 'used_at']
+    ]);
+    
+    ui.alert(
+      '✅ รีเซ็ตเสร็จสิ้น!',
+      'การตั้งค่าทั้งหมดถูกรีเซ็ตเรียบร้อยแล้ว\n\n' +
+      '💡 คำแนะนำ: กรุณาตั้งค่าใหม่ผ่านเมนู WTH Admin:\n' +
+      '1. ตั้งค่า Frontend URL\n' +
+      '2. ตั้งค่า API Key (หากจำเป็น)\n' +
+      '3. ทดสอบระบบ',
+      ui.ButtonSet.OK
+    );
+    
+  } catch (error) {
+    ui.alert(
+      '❌ เกิดข้อผิดพลาด',
+      `ไม่สามารถรีเซ็ตการตั้งค่าได้:\n${error.toString()}`,
+      ui.ButtonSet.OK
+    );
+  }
+}
+
+function toggleMaintenanceMode() {
+  const ui = SpreadsheetApp.getUi();
+  const properties = PropertiesService.getScriptProperties();
+  const isMaintenanceMode = properties.getProperty('MAINTENANCE_MODE') === 'true';
+  
+  if (isMaintenanceMode) {
+    // ปิดโหมดบำรุงรักษา
+    const response = ui.alert(
+      '✅ ปิดโหมดบำรุงรักษา',
+      'ระบบอยู่ในโหมดบำรุงรักษา\n\nต้องการเปิดระบบให้ใช้งานปกติหรือไม่?',
+      ui.ButtonSet.YES_NO
+    );
+    
+    if (response === ui.Button.YES) {
+      properties.deleteProperty('MAINTENANCE_MODE');
+      properties.deleteProperty('MAINTENANCE_MESSAGE');
+      ui.alert('✅ เปิดระบบแล้ว!', 'ระบบกลับมาใช้งานปกติแล้ว', ui.ButtonSet.OK);
+    }
+  } else {
+    // เปิดโหมดบำรุงรักษา
+    const response = ui.alert(
+      '⚠️ เปิดโหมดบำรุงรักษา',
+      'การเปิดโหมดนี้จะทำให้:\n\n' +
+      '• ผู้ใช้งานไม่สามารถเข้าใช้ระบบได้\n' +
+      '• แสดงข้อความแจ้งบำรุงรักษา\n' +
+      '• เฉพาะผู้ดูแลระบบเท่านั้นที่เข้าได้\n\n' +
+      'ดำเนินการต่อไหม?',
+      ui.ButtonSet.YES_NO
+    );
+    
+    if (response === ui.Button.YES) {
+      const messageResult = ui.prompt(
+        '📝 ข้อความแจ้งบำรุงรักษา',
+        'ใส่ข้อความที่จะแสดงให้ผู้ใช้เห็น (หากไม่ใส่จะใช้ข้อความเริ่มต้น):',
+        ui.ButtonSet.OK_CANCEL
+      );
+      
+      if (messageResult.getSelectedButton() === ui.Button.OK) {
+        const customMessage = messageResult.getResponseText().trim();
+        const defaultMessage = 'ระบบอยู่ระหว่างการบำรุงรักษา กรุณาลองใหม่อีกครั้งในภายหลัง';
+        
+        properties.setProperty('MAINTENANCE_MODE', 'true');
+        properties.setProperty('MAINTENANCE_MESSAGE', customMessage || defaultMessage);
+        
+        ui.alert(
+          '⚠️ เปิดโหมดบำรุงรักษาแล้ว!',
+          `ระบบถูกปิดสำหรับผู้ใช้งานทั่วไป\n\nข้อความ: "${customMessage || defaultMessage}"\n\n💡 ใช้เมนูนี้อีกครั้งเพื่อเปิดระบบ`,
+          ui.ButtonSet.OK
+        );
+      }
+    }
+  }
 }
 

@@ -180,6 +180,26 @@ export interface ChangePasswordResponse {
   message?: string;
 }
 
+// Password Reset Types
+export interface RequestPasswordResetPayload {
+  email: string;
+}
+
+export interface RequestPasswordResetResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  newPassword: string;
+}
+
+export interface ResetPasswordResponse {
+  success: boolean;
+  message: string;
+}
+
 export interface SessionPayload {
   token: string;
   user: User;
