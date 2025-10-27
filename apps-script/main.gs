@@ -6510,7 +6510,8 @@ function requestPasswordReset(payload) {
 3. ตั้งรหัสผ่านใหม่
 
 🔒 เพื่อความปลอดภัย:
-• อย่าแชร์รหัสนี้กับใครเลยข้อความนี้มาจากระบบ WTH Fitness App
+• อย่าแชร์รหัสนี้กับใครเลย
+• ข้อความนี้มาจากระบบ WTH Fitness App
 • หากไม่ได้ขอรีเซ็ตรหัสผ่าน กรุณาแจ้งผู้ดูแลระบบ
 
 ---
@@ -6521,22 +6522,6 @@ function requestPasswordReset(payload) {
         to: email,
         subject: '🔐 รหัส OTP รีเซ็ตรหัสผ่าน - WTH Fitness App',
         body: emailBody
-              </div>
-              
-              <p><strong>หรือคัดลอกลิงก์นี้:</strong></p>
-              <div style="background: #e5e7eb; padding: 10px; border-radius: 4px; 
-                          word-break: break-all; font-family: monospace; font-size: 12px;">
-                ${resetUrl}
-              </div>
-              
-              <div style="background: #fef3c7; border-left: 4px solid #f59e0b; 
-                          padding: 15px; margin: 20px 0;">
-                <p style="margin: 0; color: #92400e;"><strong>⚠️ หมายเหตุสำคัญ:</strong></p>
-                <ul style="color: #92400e; margin: 10px 0;">
-                  <li>ลิงก์นี้จะหมดอายุภายใน <strong>15 นาที</strong></li>
-                  <li>ลิงก์ใช้ได้เพียง <strong>ครั้งเดียวเท่านั้น</strong></li>
-                  <li>หากคุณไม่ได้ขอรีเซ็ตรหัสผ่าน กรุณาเพิกเฉยต่ออีเมลนี้</li>
-                </ul>
       });
       
     } catch (error) {
