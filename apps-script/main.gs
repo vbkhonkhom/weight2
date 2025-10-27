@@ -2073,6 +2073,24 @@ function getStudentDashboard(user) {
 }
 
 function getInstructorDashboard(user, classId) {
+  // Cache per instructor and optional class
+  var cache;
+  try {
+    cache = CacheService.getScriptCache();
+  } catch (e) {
+    cache = null;
+  }
+  var key = "instructorDashboard:" + (user && user.id ? user.id : "unknown") + ":" + (classId || "summary");
+  if (cache) {
+    var cached = cache.get(key);
+    if (cached) {
+      try {
+        return JSON.parse(cached);
+      } catch (e) {
+        // ignore parse errors
+      }
+    }
+  }
   const classes = listClasses().filter((k) => k.instructor_id === user.id);
   // รวมทั้งนักเรียนทั่วไปและนักกีฬาในชั้นเรียนเดียวกัน
   const students = listUsers().filter((u) => u.role === "student" || u.role === "athlete");
@@ -2120,7 +2138,14 @@ function getInstructorDashboard(user, classId) {
     });
   }
 
-  return { classes: classSummaries, roster };
+  var payload = { classes: classSummaries, roster: roster };
+  if (cache) {
+    try {
+      // Shorter TTL as roster and averages can change often
+      cache.put(key, JSON.stringify(payload), 120); // 2 minutes
+    } catch (e) {}
+  }
+  return payload;
 }
 
 function getClassStudents(user, classId) {
@@ -2231,6 +2256,26 @@ function calculateAge(birthdate) {
  * - ถ้าไม่มี audience ส่งมา จะคืนทั้งหมด (คงพฤติกรรมเดิมสำหรับจุดอื่น ๆ)
  */
 function listStandards(audience) {
+  // Simple cache wrapper for frequent reads
+  var cache;
+  try {
+    cache = CacheService.getScriptCache();
+  } catch (e) {
+    cache = null;
+  }
+  var audienceKey = audience ? String(audience).toLowerCase() : "all";
+  var cacheKey = "standards:" + audienceKey;
+  if (cache) {
+    var cached = cache.get(cacheKey);
+    if (cached) {
+      try {
+        return JSON.parse(cached);
+      } catch (e) {
+        // ignore parse error and continue
+      }
+    }
+  }
+
   const sheet = getSheet(SHEET_NAMES.STANDARDS);
   const rows = readRows(sheet, HEADERS.Standards);
 
@@ -2250,12 +2295,25 @@ function listStandards(audience) {
   }));
 
   // ถ้าไม่ได้ระบุ audience ให้คืนทั้งหมด (ใช้งานบางจุดที่ต้องการรายการรวม)
-  if (!audience) return mapped;
+  if (!audience) {
+    if (cache) {
+      try {
+        cache.put(cacheKey, JSON.stringify(mapped), 300); // cache 5 minutes
+      } catch (e) {}
+    }
+    return mapped;
+  }
 
   // กรองแบบเข้มงวด: ต้องตรงกับ audience ที่ขอเท่านั้น
   // หมายเหตุ: ไม่ fallback ไปยัง "general" เพื่อไม่ให้ athlete เห็นข้อมูล general
   const desired = String(audience).toLowerCase();
-  return mapped.filter((r) => (r.audience || "general").toLowerCase() === desired);
+  const filtered = mapped.filter((r) => (r.audience || "general").toLowerCase() === desired);
+  if (cache) {
+    try {
+      cache.put(cacheKey, JSON.stringify(filtered), 300); // cache 5 minutes
+    } catch (e) {}
+  }
+  return filtered;
 }
 
 function createStandard(user, standardData) {

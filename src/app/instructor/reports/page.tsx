@@ -399,16 +399,16 @@ export default function InstructorReportsPage() {
       // สร้างหัวรายงาน
       const classTitle = cls.className || "ทั้งหมด";
       const lines: string[][] = [];
-      lines.push([`=== สรุปสถิติกลุ่มเรียน ${classTitle} ===`]);
+    lines.push([`=== สรุปสถิติกลุ่มเรียน ${classTitle} ===`]);
       lines.push([]);
   const fmt = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(1) : "-");
   lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
-  lines.push(["แรงบีบมือ", fmt(averages["Muscular Strength"]) ]);
-  lines.push(["ลุก-นั่ง 30 วินาที", fmt(averages["Muscular Endurance"]) ]);
-  lines.push(["นั่งงอตัวแตะปลายเท้า", fmt(averages["Flexibility"]) ]);
-  lines.push(["%Fat (BMI)", fmt(avgBodyFat) ]);
-  lines.push(["ความทนทานหัวใจและปอด", fmt(averages["Cardio - Respiatory Endurance"]) ]);
-  lines.push(["อายุเฉลี่ย", fmt(avgAge as number) ]);
+  lines.push(["Muscular Strength", fmt(averages["Muscular Strength"]) ]);
+  lines.push(["Muscular Endurance", fmt(averages["Muscular Endurance"]) ]);
+  lines.push(["Flexibility", fmt(averages["Flexibility"]) ]);
+  lines.push(["%Fat", fmt(avgBodyFat) ]);
+  lines.push(["Cardio - Respiatory Endurance", fmt(averages["Cardio - Respiatory Endurance"]) ]);
+  lines.push(["อายุเฉลี่ย", (typeof avgAge === "number" && Number.isFinite(avgAge)) ? Math.round(avgAge).toString() : "-"]);
       lines.push(["จำนวนนักเรียนทั้งหมด", String(roster.length)]);
       lines.push(["นักเรียนที่มีผลงานโดดเด่น", best]);
       lines.push(["นักเรียนที่ต้องดูแลเพิ่มเติม", worst]);
@@ -425,7 +425,7 @@ export default function InstructorReportsPage() {
         ...Array(9).fill(""),
         // กลุ่มสัดส่วนร่างกาย (21 คอลัมน์): ป้าย + ช่องว่างอีก 20 (เพิ่มหมายเหตุสัดส่วน)
         "สัดส่วนร่างกาย",
-        ...Array(20).fill(""),
+        ...Array(19).fill(""),
         // คอลัมน์สุดท้าย 2 คอลัมน์
         "ระดับผลงาน",
         "วันที่ทดสอบล่าสุด",
@@ -437,15 +437,15 @@ export default function InstructorReportsPage() {
         "อีเมล",
         "อายุ",
         "เพศ",
-        "แรงบีบมือ",
+        "Muscular Strength",
         "ผลการประเมิน",
-        "ลุก-นั่ง 30 วินาที",
+        "Muscular Endurance",
         "ผลการประเมิน",
-        "นั่งงอตัวแตะปลายเท้า",
+        "Flexibility",
         "ผลการประเมิน",
-        "%Fat (BMI)",
+        "%Fat",
         "ผลการประเมิน",
-        "ความทนทานหัวใจและปอด",
+        "Cardio - Respiatory Endurance",
         "ผลการประเมิน",
         // ตัววัดสัดส่วน (ปล่อยว่างถ้าไม่มีข้อมูล)
         "น้ำหนัก",
@@ -468,7 +468,6 @@ export default function InstructorReportsPage() {
         "น่อง(ด้านซ้าย)",
         "ข้อเท้า(ด้านขวา)",
         "ข้อเท้า(ด้านซ้าย)",
-        "หมายเหตุสัดส่วน",
         "ระดับผลงาน",
         "วันที่ทดสอบล่าสุด",
       ];
@@ -531,7 +530,7 @@ export default function InstructorReportsPage() {
             .sort((a, b) => b.getTime() - a.getTime())[0];
           if (!dt) return "-";
           try {
-            return dt.toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" });
+            return dt.toLocaleDateString("th-TH", { day: "2-digit", month: "2-digit", year: "numeric" });
           } catch {
             return dt.toISOString().split("T")[0];
           }
@@ -539,8 +538,6 @@ export default function InstructorReportsPage() {
 
         const latestMeasure = measurementMap.get(u.id);
         const mv: any = latestMeasure?.latest;
-        const phaseTh = latestMeasure?.phase === "after" ? "หลัง" : latestMeasure?.phase === "before" ? "ก่อน" : "";
-
         const row = [
           u.fullName ?? "",
           u.email ?? "",
@@ -586,7 +583,6 @@ export default function InstructorReportsPage() {
           (mv?.calfLeft ?? "").toString(),
           (mv?.ankleRight ?? "").toString(),
           (mv?.ankleLeft ?? "").toString(),
-          phaseTh,
           // ระดับผลงานรวม
           (() => {
             const all = Object.values(u.latestResults ?? {}) as RTestResult[];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { LoginForm, RegisterForm } from "@/components/forms/auth-forms";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,15 @@ export default function Home() {
   const router = useRouter();
   const { session, isRestoring } = useSession();
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
+
+  // Clear redirect flag when user reaches homepage
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("wth.auth.redirecting");
+    } catch {
+      // no-op
+    }
+  }, []);
 
   // Remove auto-redirect to allow users to see the landing page
   // Users will be redirected only after successful login via the LoginForm

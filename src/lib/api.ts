@@ -20,6 +20,7 @@ import {
   type TestType,
   type User,
 } from "./types";
+import { clearSession } from "./auth";
 
 const BASE_URL = (process.env.NEXT_PUBLIC_GAS_BASE_URL ?? "").trim();
 const API_KEY = process.env.NEXT_PUBLIC_GAS_API_KEY ?? "";
@@ -99,7 +100,7 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
       message =
         "ระบบ Google Sheets ถูกจำกัดการใช้งานชั่วคราว กรุณาลองใหม่อีกครั้งในอีกสักครู่";
     } else if (res.status === 401 || res.status === 403) {
-      message = "ไม่มีสิทธิ์เข้าถึงข้อมูลนี้ กรุณาตรวจสอบสิทธิ์การใช้งาน";
+      message = "หมดเวลาการเข้าสู่ระบบหรือไม่มีสิทธิ์ กรุณาเข้าสู่ระบบใหม่";
     } else if (res.status >= 500) {
       message = "บริการภายนอกไม่ตอบสนอง กรุณาลองใหม่อีกครั้งภายหลัง";
     } else if (contentType.includes("application/json")) {
@@ -116,6 +117,27 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
       }
     }
 
+    // จัดการกรณี token หมดอายุ/ไม่มีสิทธิ์: ลบ session และพากลับหน้าแรก
+    if ((res.status === 401 || res.status === 403) && typeof window !== "undefined") {
+      try {
+        clearSession();
+        // ป้องกัน redirect loop - ตรวจสอบ path ปัจจุบันก่อน redirect
+        const currentPath = window.location.pathname;
+        if (currentPath !== "/" && !sessionStorage.getItem("wth.auth.redirecting")) {
+          sessionStorage.setItem("wth.auth.redirecting", "1");
+          // ส่งกลับหน้าแรก (หน้าล็อกอิน)
+          window.location.assign("/");
+          // เคลียร์ flag หลัง redirect
+          setTimeout(() => {
+            try {
+              sessionStorage.removeItem("wth.auth.redirecting");
+            } catch {}
+          }, 100);
+        }
+      } catch {
+        // no-op
+      }
+    }
     throw new ApiError(message, res.status);
   }
 

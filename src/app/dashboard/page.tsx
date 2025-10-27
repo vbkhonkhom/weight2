@@ -20,12 +20,13 @@ import { Input } from "@/components/ui/input";
 import { HelpDialog } from "@/components/ui/help-dialog";
 import { StudentHelpContent } from "@/lib/help-content-student";
 import { api } from "@/lib/api";
-import { cn, formatNumber, formatTestName } from "@/lib/utils";
+import { cn, formatNumber, formatTestName, downloadRawCsv } from "@/lib/utils";
 import type { SessionPayload, StudentDashboardPayload, TestResult, TestType } from "@/lib/types";
 import { differenceInDays, differenceInYears, format } from "date-fns";
 import { enhanceTestResultWithManualStandard } from "@/lib/manual-standards";
 import { th } from "date-fns/locale";
 import { Alert } from "@/components/ui/alert";
+import { useApiSWR } from "@/lib/use-api-swr";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -182,12 +183,9 @@ function StudentDashboard({
   const { showLoading, hideLoading } = useGlobalLoading();
   const { hasSeenTour, markAsComplete } = useOnboarding("student_dashboard");
 
-  const token = session?.token;
-
-  const { data, error, isLoading, mutate } = useSWR<StudentDashboardPayload>(
-    token ? ["student-dashboard", token] : null,
-    ([, currentToken]: [string, string]) => api.getStudentDashboard(currentToken),
-    { revalidateOnFocus: true }
+  const { data, error, isLoading, mutate } = useApiSWR<StudentDashboardPayload>(
+    "student-dashboard",
+    (token) => api.getStudentDashboard(token)
   );
 
   const computedAge = useMemo(() => {
@@ -277,6 +275,198 @@ function StudentDashboard({
   const handleNavigateToStandards = useCallback(() => {
     router.push("/standards");
   }, [router]);
+
+  const handleExportCsv = useCallback(async () => {
+    if (!session?.user) return;
+    try {
+      showLoading("กำลังเตรียมไฟล์ CSV...");
+      const measurements = session?.token ? await api.getBodyMeasurements(session.token) : undefined;
+
+      const name = session.user.fullName || session.user.email || "นักเรียน";
+      const now = new Date();
+      const classTitle = session.user.className || "รายบุคคล";
+      const filename = `รายงานนักเรียน_${name.replace(/\s+/g, "-")}_${now.toISOString().slice(0,10)}.csv`;
+
+      const lines: string[][] = [];
+      
+      // === หัวรายงานแบบกลุ่ม ===
+      lines.push([`=== สรุปสถิติกลุ่มเรียน ${classTitle} ===`]);
+      lines.push([]);
+
+      // ข้อมูลเฉลี่ย (เป็นข้อมูลของนักเรียนคนเดียว)
+      const fmt = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(1) : "-");
+      const getMetricValue = (test: TestType) => {
+        const latest = latestByTest[test];
+        return latest ? (latest.derivedValue ?? latest.value) : undefined;
+      };
+      
+      lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
+      lines.push(["Muscular Strength", fmt(getMetricValue("hand_grip"))]);
+      lines.push(["Muscular Endurance", fmt(getMetricValue("chair_stand"))]);
+      lines.push(["Flexibility", fmt(getMetricValue("sit_and_reach"))]);
+      lines.push(["%Fat", fmt(getMetricValue("bmi"))]);  // %Fat = BMI
+      lines.push(["Cardio - Respiatory Endurance", fmt(getMetricValue("step_up"))]);
+      lines.push(["อายุเฉลี่ย", computedAge != null ? Math.round(computedAge).toString() : "-"]);
+      lines.push(["จำนวนนักเรียนทั้งหมด", "1"]);
+      lines.push(["นักเรียนที่มีผลงานโดดเด่น", name]);
+      lines.push(["นักเรียนที่ต้องดูแลเพิ่มเติม", name]);
+      lines.push([]);
+
+      // แถวหัวข้อกลุ่ม
+      lines.push([
+        "ข้อมูลผู้ประเมิน",
+        "",
+        "",
+        "",
+        "สมรรถภาพทางกาย",
+        ...Array(9).fill(""),
+        "สัดส่วนร่างกาย",
+        ...Array(19).fill(""),
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ]);
+
+      // หัวคอลัมน์จริง
+      const header = [
+        "ชื่อ-สกุล",
+        "อีเมล",
+        "อายุ",
+        "เพศ",
+        "Muscular Strength",
+        "ผลการประเมิน",
+        "Muscular Endurance",
+        "ผลการประเมิน",
+        "Flexibility",
+        "ผลการประเมิน",
+        "%Fat",
+        "ผลการประเมิน",
+        "Cardio - Respiatory Endurance",
+        "ผลการประเมิน",
+        "น้ำหนัก",
+        "ส่วนสูง",
+        "ชีพจร",
+        "รอบคอ",
+        "หัวไหล่ขวา",
+        "หัวไหล่ซ้าย",
+        "แขนท่อนบน(ด้านขวา)",
+        "แขนท่อนบน(ด้านซ้าย)",
+        "ข้อมือ(ด้านขวา)",
+        "ข้อมือ(ด้านซ้าย)",
+        "รอบอก",
+        "หน้าท้อง",
+        "รอบเอว",
+        "รอบสะโพก",
+        "ต้นขา(ด้านขวา)",
+        "ต้นขา(ด้านซ้าย)",
+        "น่อง(ด้านขวา)",
+        "น่อง(ด้านซ้าย)",
+        "ข้อเท้า(ด้านขวา)",
+        "ข้อเท้า(ด้านซ้าย)",
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ];
+      lines.push(header);
+
+      // แถวข้อมูลนักเรียน
+      const genderTh = session.user.gender === "male" ? "ชาย" : "หญิง";
+      const age = computedAge != null ? String(Math.round(computedAge)) : "";
+      
+      // วันที่ทดสอบล่าสุด (รูปแบบไทย)
+      const latestDate = (() => {
+        const all = Object.values(latestByTest) as TestResult[];
+        const dt = all
+          .map((r) => new Date(r.recordedAt))
+          .filter((d) => !Number.isNaN(d.getTime()))
+          .sort((a, b) => b.getTime() - a.getTime())[0];
+        if (!dt) return "-";
+        try {
+          return dt.toLocaleDateString("th-TH", { day: "2-digit", month: "2-digit", year: "numeric" });
+        } catch {
+          return dt.toISOString().split("T")[0];
+        }
+      })();
+
+      // ใช้สัดส่วนร่างกายล่าสุด (ก่อน/หลัง อันที่ใหม่กว่า)
+      const latestMeasurement = (() => {
+        if (!measurements) return null;
+        const before = measurements.before?.recordedAt ? new Date(measurements.before.recordedAt) : null;
+        const after = measurements.after?.recordedAt ? new Date(measurements.after.recordedAt) : null;
+        if (before && after) {
+          return after.getTime() >= before.getTime() ? measurements.after : measurements.before;
+        } else if (after) {
+          return measurements.after;
+        } else if (before) {
+          return measurements.before;
+        }
+        return null;
+      })();
+      
+      // คำนวณระดับผลงานรวม
+      const overallLevel = (() => {
+        const all = Object.values(latestByTest) as TestResult[];
+        const scoreEval = (e: string) => {
+          if (!e) return 0;
+          if (/(ดีมาก|excellent)/i.test(e)) return 4;
+          if (/(ดี|good)/i.test(e)) return 3;
+          if (/(ปานกลาง|average)/i.test(e)) return 2;
+          if (/(ต้องพัฒนา|needs)/i.test(e)) return 1;
+          return 0;
+        };
+        const totalScore = all.reduce((s, r) => s + scoreEval(r?.evaluation ?? ""), 0);
+        if (totalScore >= 12) return "ดีมาก";
+        if (totalScore >= 9) return "ดี";
+        if (totalScore >= 6) return "ปานกลาง";
+        return "ต้องพัฒนา";
+      })();
+
+      const row = [
+        name,
+        session.user.email || "",
+        age,
+        genderTh,
+        fmt(getMetricValue("hand_grip")),
+        latestByTest.hand_grip?.evaluation || "",
+        fmt(getMetricValue("chair_stand")),
+        latestByTest.chair_stand?.evaluation || "",
+        fmt(getMetricValue("sit_and_reach")),
+        latestByTest.sit_and_reach?.evaluation || "",
+        fmt(getMetricValue("bmi")),
+        "",  // %Fat ไม่มีผลการประเมิน
+        fmt(getMetricValue("step_up")),
+        latestByTest.step_up?.evaluation || "",
+        // สัดส่วนร่างกาย
+        (latestMeasurement?.weight ?? "").toString(),
+        (latestMeasurement?.height ?? "").toString(),
+        (latestMeasurement?.pulse ?? "").toString(),
+        (latestMeasurement?.neck ?? "").toString(),
+        (latestMeasurement?.shoulderRight ?? "").toString(),
+        (latestMeasurement?.shoulderLeft ?? "").toString(),
+        (latestMeasurement?.upperArmRight ?? "").toString(),
+        (latestMeasurement?.upperArmLeft ?? "").toString(),
+        (latestMeasurement?.wristRight ?? "").toString(),
+        (latestMeasurement?.wristLeft ?? "").toString(),
+        (latestMeasurement?.chest ?? "").toString(),
+        (latestMeasurement?.abdomen ?? "").toString(),
+        (latestMeasurement?.waist ?? "").toString(),
+        (latestMeasurement?.hip ?? "").toString(),
+        (latestMeasurement?.thighRight ?? "").toString(),
+        (latestMeasurement?.thighLeft ?? "").toString(),
+        (latestMeasurement?.calfRight ?? "").toString(),
+        (latestMeasurement?.calfLeft ?? "").toString(),
+        (latestMeasurement?.ankleRight ?? "").toString(),
+        (latestMeasurement?.ankleLeft ?? "").toString(),
+        overallLevel,
+        latestDate,
+      ];
+      lines.push(row);
+
+      downloadRawCsv(lines, filename);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      hideLoading();
+    }
+  }, [session?.user, session?.token, computedAge, latestByTest, showLoading, hideLoading]);
 
   // ทำ nextActions ให้เรียบง่าย - แค่ปุ่มหลักๆ ที่จำเป็น
   const nextActions = useMemo(() => {
@@ -430,6 +620,15 @@ function StudentDashboard({
           title="คู่มือการใช้งาน"
           content={StudentHelpContent.dashboard}
         />
+        <Button
+          variant="secondary"
+          size="lg"
+          className="w-full sm:w-auto text-base py-6 sm:py-3"
+          onClick={handleExportCsv}
+          disabled={isLoading}
+        >
+          ⬇️ ส่งออก CSV
+        </Button>
         <Button
           variant="outline"
           size="lg"

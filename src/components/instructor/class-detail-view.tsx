@@ -28,7 +28,8 @@ import { useSession } from "@/providers/session-provider";
 import { useGlobalLoading } from "@/providers/loading-provider";
 import { useToast } from "@/providers/toast-provider";
 import { api } from "@/lib/api";
-import type { ClassStudent, PerformanceLevel } from "@/lib/types";
+import { downloadRawCsv } from "@/lib/utils";
+import type { ClassStudent, PerformanceLevel, TestResult, TestType } from "@/lib/types";
 
 /* ---------- Props / Types ---------- */
 interface ClassDetailViewProps {
@@ -469,75 +470,345 @@ export function ClassDetailView({
   };
 
   /* ---------- ส่งออก CSV (ตามตัวกรอง/การเรียงปัจจุบัน) ---------- */
-  const exportData = () => {
-    const lines: string[][] = [];
-    lines.push([`=== สรุปสถิติกลุ่มเรียน ${className} ===`]);
-    lines.push([""]);
-    lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
-    lines.push(["BMI เฉลี่ย", classStats.averageBMI.toString()]);
-    lines.push(["ไขมันเฉลี่ย", classStats.averageBodyFat.toString()]);
-    lines.push(["กล้ามเนื้อเฉลี่ย", classStats.averageMuscleMass.toString()]);
-    lines.push(["คะแนนรวมเฉลี่ย", classStats.averageOverallScore.toString()]);
-    lines.push(["อายุเฉลี่ย", classStats.averageAge.toString()]);
-    lines.push([""]);
-    lines.push([
-      "นักเรียนที่มีผลงานโดดเด่น",
-      classStats.bestPerformer?.fullName ?? "-",
-    ]);
-    lines.push([
-      "นักเรียนที่ต้องดูแลเพิ่มเติม",
-      classStats.worstPerformer?.fullName ?? "-",
-    ]);
-    lines.push([""]);
-    lines.push([
-      "ชื่อ-สกุล",
-      "อีเมล",
-      "อายุ",
-      "เพศ",
-      "BMI",
-      "ไขมัน(%)",
-      "กล้ามเนื้อ(kg)",
-      "คะแนนรวม",
-      "ระดับผลงาน",
-      "วันที่ทดสอบล่าสุด",
-    ]);
+  const exportData = useCallback(async () => {
+    if (!session?.token) {
+      toast.error("กรุณาเข้าสู่ระบบเพื่อส่งออกข้อมูล");
+      return;
+    }
 
-    const fmt = (n?: number) =>
-      typeof n === "number" ? n.toFixed(1) : "-";
+    const formatNumber = (value?: number | null) =>
+      typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : "-";
 
-    filteredAndSortedStudents.forEach((s) => {
-      const r = s.testResults;
-      const meta = performanceMeta[s.performanceLevel];
-      const date = r?.lastTestDate
-        ? new Date(r.lastTestDate).toLocaleDateString("th-TH", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          })
-        : "-";
+    const genderTh = (gender?: string | null) =>
+      gender === "male" ? "ชาย" : gender === "female" ? "หญิง" : "";
+
+    const formatThaiDate = (value?: string | null) => {
+      if (!value) return "-";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        return value;
+      }
+      try {
+        return date.toLocaleDateString("th-TH", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        });
+      } catch {
+        return date.toISOString().split("T")[0];
+      }
+    };
+
+    const calcAge = (birth?: string | null) => {
+      if (!birth) return undefined;
+      const bd = new Date(String(birth));
+      if (Number.isNaN(bd.getTime())) return undefined;
+      const now = new Date();
+      let age = now.getFullYear() - bd.getFullYear();
+      const monthDiff = now.getMonth() - bd.getMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < bd.getDate())) {
+        age -= 1;
+      }
+      return age;
+    };
+
+    const getNumeric = (res?: TestResult) => {
+      if (!res) return undefined;
+      const raw = typeof res.derivedValue === "number" ? res.derivedValue : res.value;
+      return Number.isFinite(raw) ? Number(raw) : undefined;
+    };
+
+    const getEval = (res?: TestResult) => res?.evaluation ?? "";
+
+    const scoreEval = (evaluation: string) => {
+      if (!evaluation) return 0;
+      if (/(ดีมาก|excellent)/i.test(evaluation)) return 4;
+      if (/(ดี|good)/i.test(evaluation)) return 3;
+      if (/(ปานกลาง|average)/i.test(evaluation)) return 2;
+      if (/(ต้องพัฒนา|needs)/i.test(evaluation)) return 1;
+      return 0;
+    };
+
+    const measurementValue = (value: unknown) => {
+      if (value === null || value === undefined) return "";
+      return String(value);
+    };
+
+    try {
+      showLoading("กำลังสร้างไฟล์ CSV...");
+
+      const token = session.token;
+      const dashboard = await api.getInstructorDashboard(token, classId);
+      const rosterAll = dashboard.roster ?? [];
+      const rosterMap = new Map(
+        rosterAll.map((entry) => [entry.id, entry]),
+      );
+
+      const METRIC_MAP: Record<string, TestType> = {
+        "Muscular Strength": "hand_grip",
+        "Muscular Endurance": "chair_stand",
+        Flexibility: "sit_and_reach",
+        "Cardio - Respiatory Endurance": "step_up",
+      };
+
+      const averages: Record<string, number | undefined> = {};
+      Object.entries(METRIC_MAP).forEach(([label, test]) => {
+        const values = rosterAll
+          .map((student) => getNumeric(student.latestResults?.[test]))
+          .filter((value): value is number => typeof value === "number");
+        averages[label] = values.length
+          ? Math.round(
+              (values.reduce((total, current) => total + current, 0) / values.length) * 10,
+            ) / 10
+          : undefined;
+      });
+
+      const bodyFatValues = rosterAll
+        .map((student) => getNumeric(student.latestResults?.bmi))
+        .filter((value): value is number => typeof value === "number");
+      const avgBodyFat = bodyFatValues.length
+        ? Math.round(
+            (bodyFatValues.reduce((total, current) => total + current, 0) / bodyFatValues.length) *
+              10,
+          ) / 10
+        : undefined;
+
+      const ages = rosterAll
+        .map((student) => calcAge(student.birthdate))
+        .filter((age): age is number => typeof age === "number" && Number.isFinite(age));
+      let avgAge = ages.length
+        ? Math.round((ages.reduce((sum, age) => sum + age, 0) / ages.length) * 10) / 10
+        : undefined;
+      if ((avgAge === undefined || Number.isNaN(avgAge)) && students.length) {
+        const ageSum = students.reduce((sum, student) => sum + (student.age ?? 0), 0);
+        avgAge =
+          students.length > 0
+            ? Math.round(((ageSum / students.length) || 0) * 10) / 10
+            : undefined;
+      }
+
+      const rank = rosterAll.map((student) => {
+        const tests = Object.values(student.latestResults ?? {}) as TestResult[];
+        const sum = tests.reduce(
+          (total, result) => total + scoreEval(result?.evaluation ?? ""),
+          0,
+        );
+        return { id: student.id, name: student.fullName, sum };
+      });
+      const best =
+        rank.length > 0
+          ? rank.slice().sort((a, b) => b.sum - a.sum)[0]?.name ?? "-"
+          : classStats.bestPerformer?.fullName ?? "-";
+      const worst =
+        rank.length > 0
+          ? rank.slice().sort((a, b) => a.sum - b.sum)[0]?.name ?? "-"
+          : classStats.worstPerformer?.fullName ?? "-";
+
+      const lines: string[][] = [];
+      lines.push([`=== สรุปสถิติกลุ่มเรียน ${className} ===`]);
+      lines.push([]);
+      lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
+      lines.push(["Muscular Strength", formatNumber(averages["Muscular Strength"])]);
+      lines.push(["Muscular Endurance", formatNumber(averages["Muscular Endurance"])]);
+      lines.push(["Flexibility", formatNumber(averages["Flexibility"])]);
+      lines.push(["%Fat", formatNumber(avgBodyFat)]);
       lines.push([
-        s.fullName,
-        s.email,
-        String(s.age),
-        s.gender === "male" ? "ชาย" : "หญิง",
-        r?.bmi ? r.bmi.toFixed(1) : "-",
-        fmt(r?.bodyFat),
-        fmt(r?.muscleMass),
-        r?.overallScore ? String(r.overallScore) : "-",
-        meta.label,
-        date,
+        "Cardio - Respiatory Endurance",
+        formatNumber(averages["Cardio - Respiatory Endurance"]),
       ]);
-    });
+      lines.push([
+        "อายุเฉลี่ย",
+        typeof avgAge === "number" && Number.isFinite(avgAge)
+          ? Math.round(avgAge).toString()
+          : "-",
+      ]);
+      lines.push(["จำนวนนักเรียนทั้งหมด", String(students.length)]);
+      lines.push(["นักเรียนที่มีผลงานโดดเด่น", best]);
+      lines.push(["นักเรียนที่ต้องดูแลเพิ่มเติม", worst]);
+      lines.push([]);
 
-    const csvContent = lines.map((row) => row.join(",")).join("\n");
-    const blob = new Blob(["\ufeff" + csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `${className}_รายงานนักเรียน.csv`;
-    link.click();
-  };
+      lines.push([
+        "ข้อมูลผู้ประเมิน",
+        "",
+        "",
+        "",
+        "สมรรถภาพทางกาย",
+        ...Array(9).fill(""),
+        "สัดส่วนร่างกาย",
+        ...Array(19).fill(""),
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ]);
+
+      const header = [
+        "ชื่อ-สกุล",
+        "อีเมล",
+        "อายุ",
+        "เพศ",
+        "Muscular Strength",
+        "ผลการประเมิน",
+        "Muscular Endurance",
+        "ผลการประเมิน",
+        "Flexibility",
+        "ผลการประเมิน",
+        "%Fat",
+        "ผลการประเมิน",
+        "Cardio - Respiatory Endurance",
+        "ผลการประเมิน",
+        "น้ำหนัก",
+        "ส่วนสูง",
+        "ชีพจร",
+        "รอบคอ",
+        "หัวไหล่ขวา",
+        "หัวไหล่ซ้าย",
+        "แขนท่อนบน(ด้านขวา)",
+        "แขนท่อนบน(ด้านซ้าย)",
+        "ข้อมือ(ด้านขวา)",
+        "ข้อมือ(ด้านซ้าย)",
+        "รอบอก",
+        "หน้าท้อง",
+        "รอบเอว",
+        "รอบสะโพก",
+        "ต้นขา(ด้านขวา)",
+        "ต้นขา(ด้านซ้าย)",
+        "น่อง(ด้านขวา)",
+        "น่อง(ด้านซ้าย)",
+        "ข้อเท้า(ด้านขวา)",
+        "ข้อเท้า(ด้านซ้าย)",
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ];
+      lines.push(header);
+
+      const measurementList = await Promise.all(
+        filteredAndSortedStudents.map(async (student) => {
+          try {
+            const measurement = await api.getUserBodyMeasurements(token, student.id);
+            const before = measurement.before?.recordedAt
+              ? new Date(measurement.before.recordedAt)
+              : null;
+            const after = measurement.after?.recordedAt
+              ? new Date(measurement.after.recordedAt)
+              : null;
+            let latest: typeof measurement.before | null = null;
+            let phase: "before" | "after" | "" = "";
+            if (before && after) {
+              if (after.getTime() >= before.getTime()) {
+                latest = measurement.after;
+                phase = "after";
+              } else {
+                latest = measurement.before;
+                phase = "before";
+              }
+            } else if (after) {
+              latest = measurement.after;
+              phase = "after";
+            } else if (before) {
+              latest = measurement.before;
+              phase = "before";
+            }
+            return { userId: student.id, latest, phase };
+          } catch {
+            return { userId: student.id, latest: null, phase: "" as const };
+          }
+        }),
+      );
+      const measurementMap = new Map(
+        measurementList.map((item) => [item.userId, item]),
+      );
+
+      filteredAndSortedStudents.forEach((student) => {
+        const rosterEntry = rosterMap.get(student.id);
+        const latestResults = rosterEntry?.latestResults ?? {};
+        const strength = latestResults?.hand_grip;
+        const endurance = latestResults?.chair_stand;
+        const flexibility = latestResults?.sit_and_reach;
+        const cardio = latestResults?.step_up;
+        const bmiResult = latestResults?.bmi;
+
+        const bodyFatNumber = (() => {
+          const bmi = getNumeric(bmiResult);
+          if (typeof bmi === "number") return bmi;
+          const fallback = student.testResults?.bodyFat;
+          return typeof fallback === "number" ? fallback : undefined;
+        })();
+
+        const latestDate = (() => {
+          const results = Object.values(latestResults ?? {}) as TestResult[];
+          const newest = results
+            .map((result) => new Date(result.recordedAt))
+            .filter((date) => !Number.isNaN(date.getTime()))
+            .sort((a, b) => b.getTime() - a.getTime())[0];
+          if (newest) {
+            return formatThaiDate(newest.toISOString());
+          }
+          return formatThaiDate(student.testResults?.lastTestDate ?? null);
+        })();
+
+        const measurementEntry = measurementMap.get(student.id);
+        const mv = measurementEntry?.latest ?? null;
+
+        const performanceLabel = performanceMeta[student.performanceLevel]?.label ?? "-";
+
+        const row = [
+          student.fullName,
+          student.email,
+          String(student.age ?? ""),
+          genderTh(rosterEntry?.gender ?? student.gender),
+          formatNumber(getNumeric(strength)),
+          getEval(strength),
+          formatNumber(getNumeric(endurance)),
+          getEval(endurance),
+          formatNumber(getNumeric(flexibility)),
+          getEval(flexibility),
+          formatNumber(bodyFatNumber),
+          "",
+          formatNumber(getNumeric(cardio)),
+          getEval(cardio),
+          measurementValue(mv?.weight),
+          measurementValue(mv?.height),
+          measurementValue(mv?.pulse),
+          measurementValue(mv?.neck),
+          measurementValue(mv?.shoulderRight),
+          measurementValue(mv?.shoulderLeft),
+          measurementValue(mv?.upperArmRight),
+          measurementValue(mv?.upperArmLeft),
+          measurementValue(mv?.wristRight),
+          measurementValue(mv?.wristLeft),
+          measurementValue(mv?.chest),
+          measurementValue(mv?.abdomen),
+          measurementValue(mv?.waist),
+          measurementValue(mv?.hip),
+          measurementValue(mv?.thighRight),
+          measurementValue(mv?.thighLeft),
+          measurementValue(mv?.calfRight),
+          measurementValue(mv?.calfLeft),
+          measurementValue(mv?.ankleRight),
+          measurementValue(mv?.ankleLeft),
+          performanceLabel,
+          latestDate,
+        ];
+        lines.push(row);
+      });
+
+      downloadRawCsv(lines, `รายงานนักเรียน_${className}.csv`);
+    } catch (error) {
+      console.error("Failed to export CSV", error);
+      toast.error("ไม่สามารถส่งออกข้อมูลได้ กรุณาลองใหม่");
+    } finally {
+      hideLoading();
+    }
+  }, [
+    session?.token,
+    toast,
+    showLoading,
+    hideLoading,
+    classId,
+    className,
+    filteredAndSortedStudents,
+    students,
+    classStats,
+  ]);
 
   if (loading) {
     return (
@@ -574,7 +845,7 @@ export function ClassDetailView({
               นำเข้ารายชื่อ
             </Button>
           )}
-          <Button variant="secondary" onClick={exportData}>
+          <Button variant="secondary" onClick={() => void exportData()}>
             <Download className="mr-2 h-4 w-4" />
             ส่งออก CSV
           </Button>
