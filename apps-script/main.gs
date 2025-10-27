@@ -1216,6 +1216,14 @@ function getSheet(name) {
   return sheet;
 }
 
+/**
+ * Backward-compatible helper: alias to getSheet(name).
+ * Some modules call getOrCreateSheet; ensure it's available.
+ */
+function getOrCreateSheet(name) {
+  return getSheet(name);
+}
+
 function verifyApiKey(apiKey) {
   const stored = getProperty("API_KEY");
   // หากไม่ได้ตั้งค่า API_KEY ใน Script Properties ให้เปิดเสรี
@@ -6560,14 +6568,19 @@ function resetPassword(payload) {
   const data = sheet.getDataRange().getValues();
   const now = new Date();
   
-  // Find OTP record
+  // Find OTP record (be robust about types and spacing)
   let resetRow = null;
   let rowIndex = -1;
-  
+  const targetOtp = String(otp).trim();
+  const targetEmail = String(email).trim().toLowerCase();
+
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
-    if (row[0] === otp && row[1].toLowerCase() === email.toLowerCase()) {
-      const expiryTime = new Date(row[3]);
+    const rowOtp = String(row[0]).trim();
+    const rowEmail = String(row[1]).trim().toLowerCase();
+    if (rowOtp === targetOtp && rowEmail === targetEmail) {
+      const expiryCell = row[3];
+      const expiryTime = expiryCell instanceof Date ? expiryCell : new Date(expiryCell);
       const usedAt = row[5];
       
       // Check if OTP is still valid (not expired)
