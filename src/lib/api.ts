@@ -22,6 +22,17 @@ import {
 } from "./types";
 import { clearSession } from "./auth";
 
+// Global handler for token expiry
+let tokenExpiredHandler: (() => void) | null = null;
+
+export function setTokenExpiredHandler(handler: () => void) {
+  tokenExpiredHandler = handler;
+}
+
+export function clearTokenExpiredHandler() {
+  tokenExpiredHandler = null;
+}
+
 const BASE_URL = (process.env.NEXT_PUBLIC_GAS_BASE_URL ?? "").trim();
 const API_KEY = process.env.NEXT_PUBLIC_GAS_API_KEY ?? "";
 
@@ -117,22 +128,25 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
       }
     }
 
-    // จัดการกรณี token หมดอายุ/ไม่มีสิทธิ์: ลบ session และพากลับหน้าแรก
+    // จัดการกรณี token หมดอายุ/ไม่มีสิทธิ์: แสดง dialog และ clear session
     if ((res.status === 401 || res.status === 403) && typeof window !== "undefined") {
       try {
         clearSession();
-        // ป้องกัน redirect loop - ตรวจสอบ path ปัจจุบันก่อน redirect
-        const currentPath = window.location.pathname;
-        if (currentPath !== "/" && !sessionStorage.getItem("wth.auth.redirecting")) {
-          sessionStorage.setItem("wth.auth.redirecting", "1");
-          // ส่งกลับหน้าแรก (หน้าล็อกอิน)
-          window.location.assign("/");
-          // เคลียร์ flag หลัง redirect
-          setTimeout(() => {
-            try {
-              sessionStorage.removeItem("wth.auth.redirecting");
-            } catch {}
-          }, 100);
+        // ใช้ global handler แทน redirect ทันที
+        if (tokenExpiredHandler) {
+          tokenExpiredHandler();
+        } else {
+          // Fallback: redirect ถ้าไม่มี handler
+          const currentPath = window.location.pathname;
+          if (currentPath !== "/" && !sessionStorage.getItem("wth.auth.redirecting")) {
+            sessionStorage.setItem("wth.auth.redirecting", "1");
+            window.location.assign("/");
+            setTimeout(() => {
+              try {
+                sessionStorage.removeItem("wth.auth.redirecting");
+              } catch {}
+            }, 100);
+          }
         }
       } catch {
         // no-op

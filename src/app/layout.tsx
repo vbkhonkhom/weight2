@@ -5,6 +5,7 @@ import { SessionProvider } from "@/providers/session-provider";
 import { LoadingOverlayProvider } from "@/providers/loading-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { ToastProvider } from "@/providers/toast-provider";
+import { TokenExpiredProvider } from "@/providers/token-expired-provider";
 import { cn } from "@/lib/utils";
 
 const geistSans = Geist({
@@ -48,7 +49,11 @@ export default function RootLayout({
         <ThemeProvider>
           <ToastProvider>
             <SessionProvider>
-              <LoadingOverlayProvider>{children}</LoadingOverlayProvider>
+              <LoadingOverlayProvider>
+                <TokenExpiredProvider>
+                  {children}
+                </TokenExpiredProvider>
+              </LoadingOverlayProvider>
             </SessionProvider>
           </ToastProvider>
         </ThemeProvider>

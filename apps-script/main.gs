@@ -929,7 +929,14 @@ function handleRequest(method, e) {
     }
   } catch (error) {
     Logger.log(error);
-    return respondError(error?.message || "Unexpected error", 500);
+    
+    // Check if it's a token-related error
+    const errorMessage = error?.message || "Unexpected error";
+    if (errorMessage === "Token expired" || errorMessage === "Invalid token" || errorMessage === "Missing token") {
+      return respondError(errorMessage, 401);
+    }
+    
+    return respondError(errorMessage, 500);
   }
 }
 
