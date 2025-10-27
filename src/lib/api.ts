@@ -1112,32 +1112,31 @@ const mockCall = async <T,>(args: FetchArgs): Promise<T> => {
       
       return {
         success: true,
-        message: "หากอีเมลนี้มีในระบบ เราได้ส่งลิงก์รีเซ็ตรหัสผ่านไปแล้ว กรุณาตรวจสอบอีเมลของคุณ"
+        message:
+          "หากอีเมลนี้มีในระบบ เราได้ส่งรหัส OTP ไปยังอีเมลของคุณแล้ว กรุณาตรวจสอบและนำรหัส 6 หลักมากรอกเพื่อตั้งรหัสผ่านใหม่",
       } as T;
     }
     case "resetPassword": {
-      const token = (body as any)?.token;
-      const newPassword = (body as any)?.newPassword;
-      
-      if (!token || !newPassword) {
-        throw new Error("ข้อมูลไม่ครบถ้วน");
+      const otp = (body as any)?.otp as string | undefined;
+      const email = (body as any)?.email as string | undefined;
+      const newPassword = (body as any)?.newPassword as string | undefined;
+
+      if (!otp || !email || !newPassword) {
+        throw new Error("ข้อมูลไม่ครบถ้วน กรุณากรอกรหัส OTP, อีเมล และรหัสผ่านใหม่");
       }
-      
-      if (token === "expired-token") {
-        throw new Error("ลิงก์หมดอายุแล้ว กรุณาขอลิงก์ใหม่");
+
+      if (!/^\d{6}$/.test(otp)) {
+        throw new Error("รหัส OTP ต้องเป็นตัวเลข 6 หลัก");
       }
-      
-      if (token === "used-token") {
-        throw new Error("ลิงก์นี้ถูกใช้แล้ว กรุณาขอลิงก์ใหม่");
-      }
-      
+
       if (newPassword.length < 6) {
         throw new Error("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
       }
-      
+
+      // Mock success
       return {
         success: true,
-        message: "รีเซ็ตรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่"
+        message: "รีเซ็ตรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่",
       } as T;
     }
     default:
