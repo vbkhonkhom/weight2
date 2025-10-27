@@ -6444,7 +6444,6 @@ function cleanOldResetTokens() {
     }
   }
 }
-
 /**
  * Request password reset
  */
@@ -6500,13 +6499,13 @@ function requestPasswordReset(payload) {
 
 คุณได้ขอรีเซ็ตรหัสผ่านสำหรับระบบ WTH Fitness App
 
-� รหัส OTP ของคุณคือ: ${otpCode}
+• รหัส OTP ของคุณคือ: ${otpCode}
 
 ⏰ รหัสนี้จะหมดอายุใน 15 นาที
 
 📱 วิธีใช้งาน:
 1. กลับไปที่หน้าเว็บไซต์
-2. กรอกรหัส OTP: ${otpCode}  
+2. กรอกรหัส OTP: ${otpCode}
 3. ตั้งรหัสผ่านใหม่
 
 🔒 เพื่อความปลอดภัย:
@@ -6516,7 +6515,8 @@ function requestPasswordReset(payload) {
 
 ---
 ขอบคุณที่ใช้บริการ WTH Fitness App 💪
-      
+`.trim();
+
       // Send simple text email with OTP
       MailApp.sendEmail({
         to: email,
@@ -6581,7 +6581,7 @@ function resetPassword(payload) {
       }
       
       resetRow = row;
-      rowIndex = i + 1;
+      rowIndex = i + 1; // sheet row index (1-based)
       break;
     }
   }
@@ -6598,24 +6598,30 @@ function resetPassword(payload) {
     throw new Error('ไม่พบผู้ใช้งาน');
   }
   
-  // Update password
+  // Update password in Users sheet
   const usersSheet = getSheet(SHEET_NAMES.USERS);
   const userData = usersSheet.getDataRange().getValues();
   
   for (let i = 1; i < userData.length; i++) {
     const row = userData[i];
-    if (row[2] === email) { // email column
-      // Hash password (simple method for demo - use proper hashing in production)
+
+    // email อยู่คอลัมน์ที่ 4 -> index 3
+    if (row[3] && row[3].toLowerCase() === email.toLowerCase()) {
+      // Hash password (simple method for demo - ใช้ hashing จริงจังในโปรดักชัน)
       const hashedPassword = Utilities.base64Encode(
-        Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, newPassword + email)
+        Utilities.computeDigest(
+          Utilities.DigestAlgorithm.SHA_256,
+          newPassword + email
+        )
       );
       
-      usersSheet.getRange(i + 1, 4).setValue(hashedPassword); // password column
+      // password_hash อยู่คอลัมน์ที่ 5 -> index 4
+      usersSheet.getRange(i + 1, 5).setValue(hashedPassword);
       break;
     }
   }
   
-  // Mark OTP as used
+  // Mark OTP as used (col 6 = used_at)
   sheet.getRange(rowIndex, 6).setValue(new Date().toISOString());
   
   return {
@@ -6880,7 +6886,10 @@ function backupAllData() {
     backupSheet.getRange(1, 1, summary.length, 3).setValues(summary);
     
     // จัดรูปแบบ
-    backupSheet.getRange(1, 1, 1, 3).setBackground('#4285f4').setFontColor('white').setFontWeight('bold');
+    backupSheet.getRange(1, 1, 1, 3)
+      .setBackground('#4285f4')
+      .setFontColor('white')
+      .setFontWeight('bold');
     backupSheet.autoResizeColumns(1, 3);
     
     ui.alert(
@@ -7074,9 +7083,11 @@ function showRecentActivity() {
     if (recentResets.length > 0 && recentResets.length <= 5) {
       activityText += `รายละเอียด:\n`;
       recentResets.forEach(reset => {
-        const email = reset[1] ? reset[1].substring(0, 3) + '***' + reset[1].substring(reset[1].lastIndexOf('@')) : 'Unknown';
+        const maskedEmail = reset[1]
+          ? reset[1].substring(0, 3) + '***' + reset[1].substring(reset[1].lastIndexOf('@'))
+          : 'Unknown';
         const time = new Date(reset[2]).toLocaleString('th-TH');
-        activityText += `   • ${email} - ${time}\n`;
+        activityText += `   • ${maskedEmail} - ${time}\n`;
       });
     }
     activityText += '\n';
@@ -7215,4 +7226,3 @@ function toggleMaintenanceMode() {
     }
   }
 }
-
