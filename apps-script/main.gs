@@ -6468,69 +6468,59 @@ function requestPasswordReset(payload) {
   const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
   
   if (user) {
-    // Generate reset token
-    const resetToken = generateResetToken();
+    // Generate 6-digit OTP instead of token
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
     const now = new Date().toISOString();
+    const expiryTime = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 minutes
     
-    // Save reset token
-    const sheet = getResetAttemptsSheet();
+    // Save OTP to password_resets sheet
+    const sheet = getOrCreateSheet('password_resets');
+    
+    // Check if sheet has headers, if not add them
+    const lastRow = sheet.getLastRow();
+    if (lastRow === 0) {
+      sheet.getRange(1, 1, 1, 6).setValues([
+        ['token', 'email', 'created_at', 'expires_at', 'user_id', 'used_at']
+      ]);
+    }
+    
     sheet.appendRow([
+      otpCode,
       email,
-      resetToken,
       now,
-      '', // used_at (empty initially)
-      'hash_' + Math.random().toString(36) // Simple IP hash placeholder
+      expiryTime,
+      user.id || user.email,
+      '' // used_at (empty initially)
     ]);
     
-    // Send reset email
+    // Send OTP email
     try {
-      // Try multiple URL sources for flexibility
-      let baseUrl = getProperty('FRONTEND_URL') || getProperty('APP_URL') || 'https://wth-fitness.vercel.app';
-      
-      // Remove trailing slash if exists
-      baseUrl = baseUrl.replace(/\/$/, '');
-      
-      const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
-      
       const emailBody = `
 สวัสดีครับ/ค่ะ ${user.fullName || user.email}
 
 คุณได้ขอรีเซ็ตรหัสผ่านสำหรับระบบ WTH Fitness App
 
-🔗 กรุณาคลิกลิงก์นี้เพื่อตั้งรหัสผ่านใหม่:
-${resetUrl}
+� รหัส OTP ของคุณคือ: ${otpCode}
 
-หรือ คัดลอกลิงก์ด้านบนแล้ววางในเบราว์เซอร์
+⏰ รหัสนี้จะหมดอายุใน 15 นาที
 
-⚠️ หมายเหตุสำคัญ:
-• ลิงก์นี้จะหมดอายุภายใน 15 นาที
-• ลิงก์ใช้ได้เพียงครั้งเดียวเท่านั้น
-• หากคุณไม่ได้ขอรีเซ็ตรหัสผ่าน กรุณาเพิกเฉยต่ออีเมลนี้
+📱 วิธีใช้งาน:
+1. กลับไปที่หน้าเว็บไซต์
+2. กรอกรหัส OTP: ${otpCode}  
+3. ตั้งรหัสผ่านใหม่
 
-📧 หากมีปัญหา กรุณาติดต่อผู้ดูแลระบบ
+🔒 เพื่อความปลอดภัย:
+• อย่าแชร์รหัสนี้กับใครเลยข้อความนี้มาจากระบบ WTH Fitness App
+• หากไม่ได้ขอรีเซ็ตรหัสผ่าน กรุณาแจ้งผู้ดูแลระบบ
 
-ขอบคุณครับ/ค่ะ
-ทีม WTH Fitness App
-      `;
+---
+ขอบคุณที่ใช้บริการ WTH Fitness App 💪
       
-      // Send HTML email for better formatting
+      // Send simple text email with OTP
       MailApp.sendEmail({
         to: email,
-        subject: '🔐 รีเซ็ตรหัสผ่าน - WTH Fitness App',
-        htmlBody: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: #f8f9fa; padding: 20px; border-radius: 8px;">
-              <h2 style="color: #2563eb;">🏋️ WTH Fitness App</h2>
-              <p>สวัสดีครับ/ค่ะ <strong>${user.fullName || user.email}</strong></p>
-              
-              <p>คุณได้ขอรีเซ็ตรหัสผ่านสำหรับระบบ WTH Fitness App</p>
-              
-              <div style="text-align: center; margin: 30px 0;">
-                <a href="${resetUrl}" 
-                   style="background: #2563eb; color: white; padding: 12px 30px; 
-                          text-decoration: none; border-radius: 6px; display: inline-block;">
-                  🔗 ตั้งรหัสผ่านใหม่
-                </a>
+        subject: '🔐 รหัส OTP รีเซ็ตรหัสผ่าน - WTH Fitness App',
+        body: emailBody
               </div>
               
               <p><strong>หรือคัดลอกลิงก์นี้:</strong></p>
@@ -6547,16 +6537,6 @@ ${resetUrl}
                   <li>ลิงก์ใช้ได้เพียง <strong>ครั้งเดียวเท่านั้น</strong></li>
                   <li>หากคุณไม่ได้ขอรีเซ็ตรหัสผ่าน กรุณาเพิกเฉยต่ออีเมลนี้</li>
                 </ul>
-              </div>
-              
-              <p style="text-align: center; color: #6b7280; font-size: 12px;">
-                📧 หากมีปัญหา กรุณาติดต่อผู้ดูแลระบบ<br>
-                ขอบคุณครับ/ค่ะ - ทีม WTH Fitness App
-              </p>
-            </div>
-          </div>
-        `,
-        body: emailBody // Fallback plain text
       });
       
     } catch (error) {
@@ -6568,7 +6548,7 @@ ${resetUrl}
   // Always return the same message (don't reveal if email exists)
   return {
     success: true,
-    message: 'หากอีเมลนี้มีในระบบ เราได้ส่งลิงก์รีเซ็ตรหัสผ่านไปแล้ว กรุณาตรวจสอบอีเมลของคุณ'
+    message: 'หากอีเมลนี้มีในระบบ เราได้ส่งรหัส OTP ไปยังอีเมลของคุณแล้ว กรุณาตรวจสอบและนำรหัส 6 หลักมากรอกเพื่อตั้งรหัสผ่านใหม่'
   };
 }
 
@@ -6576,39 +6556,43 @@ ${resetUrl}
  * Verify reset token and reset password
  */
 function resetPassword(payload) {
-  const { token, newPassword } = payload;
+  const { otp, email, newPassword } = payload;
   
-  if (!token || !newPassword) {
-    throw new Error('ข้อมูลไม่ครบถ้วน');
+  if (!otp || !email || !newPassword) {
+    throw new Error('ข้อมูลไม่ครบถ้วน กรุณากรอกรหัส OTP, อีเมล และรหัสผ่านใหม่');
   }
   
   if (newPassword.length < 6) {
     throw new Error('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร');
   }
   
-  const sheet = getResetAttemptsSheet();
-  const data = sheet.getDataRange().getValues();
-  const now = Date.now();
-  const fifteenMinutesAgo = now - (15 * 60 * 1000);
+  // Validate OTP format (6 digits)
+  if (!/^\d{6}$/.test(otp)) {
+    throw new Error('รหัส OTP ต้องเป็นตัวเลข 6 หลัก');
+  }
   
-  // Find reset token
+  const sheet = getOrCreateSheet('password_resets');
+  const data = sheet.getDataRange().getValues();
+  const now = new Date();
+  
+  // Find OTP record
   let resetRow = null;
   let rowIndex = -1;
   
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
-    if (row[1] === token) {
-      const createdAt = new Date(row[2]).getTime();
-      const usedAt = row[3];
+    if (row[0] === otp && row[1].toLowerCase() === email.toLowerCase()) {
+      const expiryTime = new Date(row[3]);
+      const usedAt = row[5];
       
-      // Check if token is still valid
-      if (createdAt < fifteenMinutesAgo) {
-        throw new Error('ลิงก์หมดอายุแล้ว กรุณาขอลิงก์ใหม่');
+      // Check if OTP is still valid (not expired)
+      if (now > expiryTime) {
+        throw new Error('รหัส OTP หมดอายุแล้ว กรุณาขอรหัสใหม่');
       }
       
-      // Check if token was already used
+      // Check if OTP was already used
       if (usedAt) {
-        throw new Error('ลิงก์นี้ถูกใช้แล้ว กรุณาขอลิงก์ใหม่');
+        throw new Error('รหัส OTP นี้ถูกใช้แล้ว กรุณาขอรหัสใหม่');
       }
       
       resetRow = row;
@@ -6618,10 +6602,8 @@ function resetPassword(payload) {
   }
   
   if (!resetRow) {
-    throw new Error('ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว');
+    throw new Error('รหัส OTP ไม่ถูกต้องหรือหมดอายุแล้ว');
   }
-  
-  const email = resetRow[0];
   
   // Find and update user password
   const users = listUsers();
@@ -6648,8 +6630,8 @@ function resetPassword(payload) {
     }
   }
   
-  // Mark token as used
-  sheet.getRange(rowIndex, 4).setValue(new Date().toISOString());
+  // Mark OTP as used
+  sheet.getRange(rowIndex, 6).setValue(new Date().toISOString());
   
   return {
     success: true,

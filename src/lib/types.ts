@@ -191,7 +191,8 @@ export interface RequestPasswordResetResponse {
 }
 
 export interface ResetPasswordPayload {
-  token: string;
+  otp: string;
+  email: string;
   newPassword: string;
 }
 
