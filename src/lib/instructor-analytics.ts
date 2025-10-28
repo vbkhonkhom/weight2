@@ -387,58 +387,8 @@ export function exportToCsv(rows: ExportableStudentRow[], columns: ExportColumn[
   URL.revokeObjectURL(url);
 }
 
-export function exportToPrintablePdf(rows: ExportableStudentRow[], columns: ExportColumn[]) {
-  if (rows.length === 0) return;
-
-  const tableRows = rows
-    .map(
-      (row) =>
-        `<tr>${columns
-          .map((column) => {
-            const value = row[column.key];
-            if (value === null || value === undefined) return "<td>-</td>";
-            return `<td>${String(value)}</td>`;
-          })
-          .join("")}</tr>`,
-    )
-    .join("");
-
-  const tableHeader = columns.map((column) => `<th>${column.label}</th>`).join("");
-
-  const tableHtml = `
-    <html>
-      <head>
-        <title>รายงานสรุปสมรรถภาพ</title>
-        <style>
-          body { font-family: "Sarabun", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 24px; color: #0f172a; }
-          h1 { font-size: 20px; margin-bottom: 16px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #cbd5f5; padding: 6px 8px; text-align: left; }
-          th { background-color: #e2e8f0; }
-          tr:nth-child(even) { background-color: #f8fafc; }
-          .meta { font-size: 12px; margin-bottom: 12px; color: #475569; }
-        </style>
-      </head>
-      <body>
-        <h1>รายงานสรุปสมรรถภาพ (สร้างเมื่อ ${new Date().toLocaleString("th-TH")})</h1>
-        <div class="meta">จำนวนนักเรียนที่บันทึกในรายงาน: ${rows.length}</div>
-        <table>
-          <thead><tr>${tableHeader}</tr></thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-        <script>
-          window.addEventListener("load", () => {
-            setTimeout(() => window.print(), 200);
-          });
-        </script>
-      </body>
-    </html>
-  `;
-
-  const printWindow = window.open("", "_blank", "noopener,noreferrer,width=900,height=700");
-  if (printWindow) {
-    printWindow.document.write(tableHtml);
-    printWindow.document.close();
-  }
+// PDF export disabled per request
+export function exportToPrintablePdf(_rows: ExportableStudentRow[], _columns: ExportColumn[]) {
+  console.warn("PDF export is disabled");
 }
 

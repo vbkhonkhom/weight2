@@ -10,7 +10,7 @@ import {
   buildComparisonRows,
   buildExportRows,
   exportToCsv,
-  exportToPrintablePdf,
+  // exportToPrintablePdf,
   type ClassSnapshot,
   type ComparisonFilters,
 } from "@/lib/instructor-analytics";
@@ -98,7 +98,7 @@ export function PerformanceComparisonPanel({
     <>
       <HelpSection title="ภาพรวม">
         <p className="text-sm text-muted">
-          หน้านี้ใช้เปรียบเทียบผลการประเมินระหว่างหลายชั้นเรียน พร้อมตัวกรองเพศและช่วงอายุ และสามารถส่งออก CSV/PDF ได้
+          หน้านี้ใช้เปรียบเทียบผลการประเมินระหว่างหลายชั้นเรียน พร้อมตัวกรองเพศและช่วงอายุ และสามารถส่งออก CSV ได้
         </p>
       </HelpSection>
       <HelpSection title="วิธีใช้งาน">
@@ -107,7 +107,7 @@ export function PerformanceComparisonPanel({
             "เลือกชั้นเรียนทางซ้ายเพื่อเพิ่มเข้าเปรียบเทียบได้หลายชั้น",
             "ตั้งค่าตัวกรองเพศและช่วงอายุเพื่อจำกัดกลุ่มข้อมูล",
             "แถบสีน้ำเงินคือคะแนนเฉลี่ยของชั้นเรียน ส่วนเส้นกรอบประคือค่า Benchmark",
-            "กดส่งออก CSV หรือ PDF เพื่อดาวน์โหลดผลลัพธ์",
+            "กดส่งออก CSV เพื่อดาวน์โหลดผลลัพธ์",
           ]}
         />
       </HelpSection>
@@ -142,14 +142,7 @@ export function PerformanceComparisonPanel({
           >
             ส่งออก CSV
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => exportToPrintablePdf(exportRows, selectedColumns)}
-            disabled={exportRows.length === 0 || selectedColumns.length === 0}
-          >
-            ส่งออก PDF
-          </Button>
+          {/* PDF export disabled */}
         </div>
       </CardHeader>
 
@@ -248,6 +241,16 @@ export function PerformanceComparisonPanel({
         </div>
 
         <div className="rounded-xl border border-border/60">
+          <div className="flex items-center justify-end gap-4 px-4 py-2 text-[11px] text-muted">
+            <div className="flex items-center gap-2">
+              <span className="inline-block h-2 w-4 rounded-full bg-gradient-to-r from-accent to-accent-light" />
+              <span>ค่าเฉลี่ยชั้นเรียน</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="inline-block h-2 w-4 rounded-full border border-dashed border-accent-dark/50" />
+              <span>Benchmark</span>
+            </div>
+          </div>
           <div className="grid grid-cols-1 gap-0 divide-y divide-border">
             {comparisonRows.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted">

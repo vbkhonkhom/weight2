@@ -81,6 +81,7 @@ export function ClassDetailView({
   const [students, setStudents] = useState<ClassStudent[]>([]);
   const [filteredStudents, setFilteredStudents] = useState<ClassStudent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<"fitness" | "measurements">("fitness");
   const [sortConfig, setSortConfig] = useState<SortConfig>({
     field: "name",
     direction: "asc",
@@ -197,41 +198,265 @@ export function ClassDetailView({
     }));
   }, []);
 
-  /* ---------- Export Functions ---------- */
-  const exportToCSV = useCallback(() => {
-    if (students.length === 0) {
-      error("ไม่มีข้อมูลนักเรียนสำหรับส่งออก");
-      return;
+  /* ---------- Export Functions (CSV parity with reports) ---------- */
+  const exportToCSV = useCallback(async () => {
+    if (!session?.token) return;
+    try {
+      showLoading("กำลังเตรียมไฟล์ CSV...");
+      // ใช้รูปแบบเดียวกับหน้า Reports > exportToGroupCsv
+      const rosterResp = await api.getInstructorDashboard(session.token, classId);
+      const roster = rosterResp.roster ?? [];
+
+      // Map label -> testType
+      const METRIC_MAP: Record<string, TestType> = {
+        "Muscular Strength": "hand_grip",
+        "Muscular Endurance": "chair_stand",
+        "Flexibility": "sit_and_reach",
+        "%Fat": "bmi", // ใช้ BMI แทน Fat ตามที่ตกลงในหน้า report
+        "Cardio - Respiatory Endurance": "step_up",
+      } as const;
+
+      const getNumeric = (res?: TestResult) => {
+        if (!res) return undefined;
+        const v = typeof res.derivedValue === "number" ? res.derivedValue : res.value;
+        return Number.isFinite(v) ? Number(v) : undefined;
+      };
+      const getEval = (res?: TestResult) => res?.evaluation ?? "";
+
+      // คำนวนค่าเฉลี่ยกลุ่ม (สำหรับหัวรายงานส่วนบน)
+      const averages: Record<string, number | undefined> = {};
+      Object.entries(METRIC_MAP).forEach(([label, test]) => {
+        const values: number[] = [];
+        roster.forEach((u) => {
+          const res = u.latestResults?.[test];
+          const num = getNumeric(res as any);
+          if (typeof num === "number") values.push(num);
+        });
+        if (values.length) {
+          averages[label] = Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+        } else {
+          averages[label] = undefined;
+        }
+      });
+
+      // อายุเฉลี่ย
+      const ages = roster
+        .map((u) => u.birthdate)
+        .filter(Boolean)
+        .map((d) => {
+          const bd = new Date(String(d));
+          const now = new Date();
+          let age = now.getFullYear() - bd.getFullYear();
+          const m = now.getMonth() - bd.getMonth();
+          if (m < 0 || (m === 0 && now.getDate() < bd.getDate())) age--;
+          return age;
+        });
+      const avgAge = ages.length ? Math.round((ages.reduce((a, b) => a + b, 0) / ages.length) * 10) / 10 : undefined;
+
+      // จัดอันดับเด่น/ต้องดูแลจาก evaluation รวม
+      const scoreEval = (e: string) => {
+        if (!e) return 0;
+        if (/(ดีมาก|excellent)/i.test(e)) return 4;
+        if (/(ดี|good)/i.test(e)) return 3;
+        if (/(ปานกลาง|average)/i.test(e)) return 2;
+        if (/(ต้องพัฒนา|needs)/i.test(e)) return 1;
+        return 0;
+      };
+      const rank = roster.map((u) => {
+        const tests = Object.values(u.latestResults ?? {}) as TestResult[];
+        const sum = tests.reduce((s, r) => s + scoreEval(r?.evaluation ?? ""), 0);
+        return { id: u.id, name: u.fullName, sum };
+      });
+      const best = rank.slice().sort((a, b) => b.sum - a.sum)[0]?.name ?? "-";
+      const worst = rank.slice().sort((a, b) => a.sum - b.sum)[0]?.name ?? "-";
+
+      const classTitle = className || "";
+      const lines: string[][] = [];
+      const fmt = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(1) : "-");
+
+      lines.push([`=== สรุปสถิติกลุ่มเรียน ${classTitle} ===`]);
+      lines.push([]);
+      lines.push(["ข้อมูลเฉลี่ย", "ค่า"]);
+      lines.push(["Muscular Strength", fmt(averages["Muscular Strength"]) ]);
+      lines.push(["Muscular Endurance", fmt(averages["Muscular Endurance"]) ]);
+      lines.push(["Flexibility", fmt(averages["Flexibility"]) ]);
+      lines.push(["%Fat", fmt(averages["%Fat"]) ]);
+      lines.push(["Cardio - Respiatory Endurance", fmt(averages["Cardio - Respiatory Endurance"]) ]);
+      lines.push(["อายุเฉลี่ย", (typeof avgAge === "number" && Number.isFinite(avgAge)) ? Math.round(avgAge).toString() : "-"]);
+      lines.push(["จำนวนนักเรียนทั้งหมด", String(roster.length)]);
+      lines.push(["นักเรียนที่มีผลงานโดดเด่น", best]);
+      lines.push(["นักเรียนที่ต้องดูแลเพิ่มเติม", worst]);
+      lines.push([]);
+
+      // แถวหัวข้อกลุ่มใหญ่
+      lines.push([
+        "ข้อมูลผู้ประเมิน",
+        "",
+        "",
+        "",
+        "สมรรถภาพทางกาย",
+        ...Array(9).fill(""),
+        "สัดส่วนร่างกาย",
+        ...Array(19).fill(""),
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ]);
+
+      const header = [
+        "ชื่อ-สกุล",
+        "อีเมล",
+        "อายุ",
+        "เพศ",
+        "Muscular Strength",
+        "ผลการประเมิน",
+        "Muscular Endurance",
+        "ผลการประเมิน",
+        "Flexibility",
+        "ผลการประเมิน",
+        "%Fat",
+        "ผลการประเมิน",
+        "Cardio - Respiatory Endurance",
+        "ผลการประเมิน",
+        "น้ำหนัก",
+        "ส่วนสูง",
+        "ชีพจร",
+        "รอบคอ",
+        "หัวไหล่ขวา",
+        "หัวไหล่ซ้าย",
+        "แขนท่อนบน(ด้านขวา)",
+        "แขนท่อนบน(ด้านซ้าย)",
+        "ข้อมือ(ด้านขวา)",
+        "ข้อมือ(ด้านซ้าย)",
+        "รอบอก",
+        "หน้าท้อง",
+        "รอบเอว",
+        "รอบสะโพก",
+        "ต้นขา(ด้านขวา)",
+        "ต้นขา(ด้านซ้าย)",
+        "น่อง(ด้านขวา)",
+        "น่อง(ด้านซ้าย)",
+        "ข้อเท้า(ด้านขวา)",
+        "ข้อเท้า(ด้านซ้าย)",
+        "ระดับผลงาน",
+        "วันที่ทดสอบล่าสุด",
+      ];
+      lines.push(header);
+
+      const genderTh = (g?: string) => (g === "male" ? "ชาย" : g === "female" ? "หญิง" : "");
+
+      // ดึงสัดส่วนร่างกายล่าสุดของแต่ละคน
+      const measurementList = await Promise.all(
+        roster.map(async (u) => {
+          try {
+            const m = await api.getUserBodyMeasurements(session.token!, u.id);
+            const before = m.before?.recordedAt ? new Date(m.before.recordedAt) : null;
+            const after = m.after?.recordedAt ? new Date(m.after.recordedAt) : null;
+            let latest = null as (typeof m.before) | null;
+            if (before && after) {
+              latest = after.getTime() >= before.getTime() ? (m.after as typeof m.before) : (m.before as typeof m.before);
+            } else if (after) {
+              latest = m.after as typeof m.before;
+            } else if (before) {
+              latest = m.before as typeof m.before;
+            }
+            return { userId: u.id, latest };
+          } catch {
+            return { userId: u.id, latest: null as any };
+          }
+        }),
+      );
+      const measurementMap = new Map<string, any>(measurementList.map((x) => [x.userId, x.latest]));
+
+      roster.forEach((u) => {
+        const strength = (u.latestResults as any)?.hand_grip as TestResult | undefined;
+        const endurance = (u.latestResults as any)?.chair_stand as TestResult | undefined;
+        const flex = (u.latestResults as any)?.sit_and_reach as TestResult | undefined;
+        const cardio = (u.latestResults as any)?.step_up as TestResult | undefined;
+        const bmi = (u.latestResults as any)?.bmi as TestResult | undefined;
+
+        const bodyFat = getNumeric(bmi);
+
+        const latestDate = (() => {
+          const all = Object.values(u.latestResults ?? {}) as TestResult[];
+          const dt = all
+            .map((r) => new Date(r.recordedAt))
+            .filter((d) => !Number.isNaN(d.getTime()))
+            .sort((a, b) => b.getTime() - a.getTime())[0];
+          if (!dt) return "-";
+          try {
+            return dt.toLocaleDateString("th-TH", { day: "2-digit", month: "2-digit", year: "numeric" });
+          } catch {
+            return dt.toISOString().split("T")[0];
+          }
+        })();
+
+        const mv: any = measurementMap.get(u.id) ?? {};
+        const row = [
+          u.fullName ?? "",
+          u.email ?? "",
+          (u.birthdate
+            ? (() => {
+                const bd = new Date(String(u.birthdate));
+                const now = new Date();
+                let age = now.getFullYear() - bd.getFullYear();
+                const m = now.getMonth() - bd.getMonth();
+                if (m < 0 || (m === 0 && now.getDate() < bd.getDate())) age--;
+                return String(age);
+              })()
+            : ""),
+          genderTh(u.gender),
+          fmt(getNumeric(strength as any)),
+          getEval(strength),
+          fmt(getNumeric(endurance as any)),
+          getEval(endurance),
+          fmt(getNumeric(flex as any)),
+          getEval(flex),
+          fmt(bodyFat as number),
+          "",
+          fmt(getNumeric(cardio as any)),
+          getEval(cardio),
+          (mv?.weight ?? "").toString(),
+          (mv?.height ?? "").toString(),
+          (mv?.pulse ?? "").toString(),
+          (mv?.neck ?? "").toString(),
+          (mv?.shoulderRight ?? "").toString(),
+          (mv?.shoulderLeft ?? "").toString(),
+          (mv?.upperArmRight ?? "").toString(),
+          (mv?.upperArmLeft ?? "").toString(),
+          (mv?.wristRight ?? "").toString(),
+          (mv?.wristLeft ?? "").toString(),
+          (mv?.chest ?? "").toString(),
+          (mv?.abdomen ?? "").toString(),
+          (mv?.waist ?? "").toString(),
+          (mv?.hip ?? "").toString(),
+          (mv?.thighRight ?? "").toString(),
+          (mv?.thighLeft ?? "").toString(),
+          (mv?.calfRight ?? "").toString(),
+          (mv?.calfLeft ?? "").toString(),
+          (mv?.ankleRight ?? "").toString(),
+          (mv?.ankleLeft ?? "").toString(),
+          (() => {
+            const all = Object.values(u.latestResults ?? {}) as TestResult[];
+            const score = all.reduce((s, r) => s + scoreEval(r?.evaluation ?? ""), 0);
+            if (score >= 12) return "ดีมาก";
+            if (score >= 9) return "ดี";
+            if (score >= 6) return "ปานกลาง";
+            return "ต้องพัฒนา";
+          })(),
+          latestDate,
+        ];
+        lines.push(row);
+      });
+
+      downloadRawCsv(lines, `รายงานนักเรียน_${classTitle}.csv`);
+      success("ส่งออกข้อมูลเรียบร้อยแล้ว");
+    } catch (e) {
+      console.error(e);
+      error("เกิดข้อผิดพลาดระหว่างสร้างไฟล์ CSV");
+    } finally {
+      hideLoading();
     }
-
-    const headers = [
-      "ชื่อ-นามสกุล",
-      "อีเมล", 
-      "อายุ",
-      "เพศ",
-      "BMI ล่าสุด",
-      "ระดับผลงาน",
-      "คะแนนรวม",
-      "วันที่ทดสอบล่าสุด"
-    ];
-
-    const rows = students.map(student => [
-      student.fullName,
-      student.email || "-",
-      student.age?.toString() || "-",
-      student.gender === "male" ? "ชาย" : "หญิง",
-      student.latestBMI?.toFixed(1) || "-",
-      performanceLevels[student.performanceLevel]?.label || "-",
-      student.testResults?.overallScore?.toString() || "-",
-      student.testResults?.lastTestDate || "-"
-    ]);
-
-    const csvData = [headers, ...rows];
-    const filename = `${className}-รายชื่อนักเรียน-${new Date().toISOString().slice(0, 10)}.csv`;
-    
-    downloadRawCsv(csvData, filename);
-    success("ส่งออกข้อมูลเรียบร้อยแล้ว");
-  }, [students, className, success, error]);
+  }, [session?.token, classId, className, showLoading, hideLoading, success, error]);
 
   /* ---------- Student Management ---------- */
   const handleAddStudent = useCallback(() => {
@@ -366,6 +591,24 @@ export function ClassDetailView({
             เพิ่มนักเรียน
           </Button>
           
+          {/* View mode toggle */}
+          <div className="flex items-center rounded-lg border border-border overflow-hidden">
+            <button
+              type="button"
+              className={`px-3 py-1 text-sm ${viewMode === "fitness" ? "bg-accent/10 text-accent" : "text-muted"}`}
+              onClick={() => setViewMode("fitness")}
+            >
+              สมรรถภาพ
+            </button>
+            <button
+              type="button"
+              className={`px-3 py-1 text-sm border-l border-border ${viewMode === "measurements" ? "bg-accent/10 text-accent" : "text-muted"}`}
+              onClick={() => setViewMode("measurements")}
+            >
+              สัดส่วน
+            </button>
+          </div>
+
           <Button
             variant="outline"
             size="sm"
@@ -579,55 +822,64 @@ export function ClassDetailView({
                       </button>
                     </th>
                     <th className="text-left p-3">เพศ</th>
-                    <th className="text-left p-3">
-                      <button
-                        onClick={() => handleSort("bmi")}
-                        className="flex items-center gap-1 hover:text-blue-600"
-                      >
-                        BMI ล่าสุด
-                        {sortConfig.field === "bmi" && (
-                          sortConfig.direction === "asc" ? (
-                            <ArrowUp className="h-4 w-4" />
-                          ) : (
-                            <ArrowDown className="h-4 w-4" />
-                          )
-                        )}
-                        {sortConfig.field !== "bmi" && <ArrowUpDown className="h-4 w-4 opacity-50" />}
-                      </button>
-                    </th>
-                    <th className="text-left p-3">
-                      <button
-                        onClick={() => handleSort("overallScore")}
-                        className="flex items-center gap-1 hover:text-blue-600"
-                      >
-                        คะแนนรวม
-                        {sortConfig.field === "overallScore" && (
-                          sortConfig.direction === "asc" ? (
-                            <ArrowUp className="h-4 w-4" />
-                          ) : (
-                            <ArrowDown className="h-4 w-4" />
-                          )
-                        )}
-                        {sortConfig.field !== "overallScore" && <ArrowUpDown className="h-4 w-4 opacity-50" />}
-                      </button>
-                    </th>
-                    <th className="text-left p-3">ระดับผลงาน</th>
-                    <th className="text-left p-3">
-                      <button
-                        onClick={() => handleSort("lastTest")}
-                        className="flex items-center gap-1 hover:text-blue-600"
-                      >
-                        ทดสอบล่าสุด
-                        {sortConfig.field === "lastTest" && (
-                          sortConfig.direction === "asc" ? (
-                            <ArrowUp className="h-4 w-4" />
-                          ) : (
-                            <ArrowDown className="h-4 w-4" />
-                          )
-                        )}
-                        {sortConfig.field !== "lastTest" && <ArrowUpDown className="h-4 w-4 opacity-50" />}
-                      </button>
-                    </th>
+                    {viewMode === "measurements" ? (
+                      <>
+                        <th className="text-left p-3">
+                          <button
+                            onClick={() => handleSort("bmi")}
+                            className="flex items-center gap-1 hover:text-blue-600"
+                          >
+                            BMI ล่าสุด
+                            {sortConfig.field === "bmi" && (
+                              sortConfig.direction === "asc" ? (
+                                <ArrowUp className="h-4 w-4" />
+                              ) : (
+                                <ArrowDown className="h-4 w-4" />
+                              )
+                            )}
+                            {sortConfig.field !== "bmi" && <ArrowUpDown className="h-4 w-4 opacity-50" />}
+                          </button>
+                        </th>
+                        <th className="text-left p-3">ไขมัน (%)</th>
+                        <th className="text-left p-3">มวลกล้ามเนื้อ</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="text-left p-3">
+                          <button
+                            onClick={() => handleSort("overallScore")}
+                            className="flex items-center gap-1 hover:text-blue-600"
+                          >
+                            คะแนนรวม
+                            {sortConfig.field === "overallScore" && (
+                              sortConfig.direction === "asc" ? (
+                                <ArrowUp className="h-4 w-4" />
+                              ) : (
+                                <ArrowDown className="h-4 w-4" />
+                              )
+                            )}
+                            {sortConfig.field !== "overallScore" && <ArrowUpDown className="h-4 w-4 opacity-50" />}
+                          </button>
+                        </th>
+                        <th className="text-left p-3">ระดับผลงาน</th>
+                        <th className="text-left p-3">
+                          <button
+                            onClick={() => handleSort("lastTest")}
+                            className="flex items-center gap-1 hover:text-blue-600"
+                          >
+                            ทดสอบล่าสุด
+                            {sortConfig.field === "lastTest" && (
+                              sortConfig.direction === "asc" ? (
+                                <ArrowUp className="h-4 w-4" />
+                              ) : (
+                                <ArrowDown className="h-4 w-4" />
+                              )
+                            )}
+                            {sortConfig.field !== "lastTest" && <ArrowUpDown className="h-4 w-4 opacity-50" />}
+                          </button>
+                        </th>
+                      </>
+                    )}
                     <th className="text-right p-3">การจัดการ</th>
                   </tr>
                 </thead>
@@ -652,25 +904,28 @@ export function ClassDetailView({
                       <td className="p-3">
                         {student.gender === "male" ? "ชาย" : "หญิง"}
                       </td>
-                      <td className="p-3">
-                        {student.latestBMI ? student.latestBMI.toFixed(1) : "-"}
-                      </td>
-                      <td className="p-3">
-                        {student.testResults?.overallScore || "-"}
-                      </td>
-                      <td className="p-3">
-                        <Badge
-                          variant="secondary"
-                          className={`${
-                            performanceLevels[student.performanceLevel]?.color || "bg-gray-500"
-                          } text-white`}
-                        >
-                          {performanceLevels[student.performanceLevel]?.label || "ไม่ระบุ"}
-                        </Badge>
-                      </td>
-                      <td className="p-3">
-                        {student.testResults?.lastTestDate || "-"}
-                      </td>
+                      {viewMode === "measurements" ? (
+                        <>
+                          <td className="p-3">{student.latestBMI ? student.latestBMI.toFixed(1) : "-"}</td>
+                          <td className="p-3">{(student.testResults as any)?.bodyFat ?? "-"}</td>
+                          <td className="p-3">{(student.testResults as any)?.muscleMass ?? "-"}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="p-3">{student.testResults?.overallScore || "-"}</td>
+                          <td className="p-3">
+                            <Badge
+                              variant="secondary"
+                              className={`${
+                                performanceLevels[student.performanceLevel]?.color || "bg-gray-500"
+                              } text-white`}
+                            >
+                              {performanceLevels[student.performanceLevel]?.label || "ไม่ระบุ"}
+                            </Badge>
+                          </td>
+                          <td className="p-3">{student.testResults?.lastTestDate || "-"}</td>
+                        </>
+                      )}
                       <td className="p-3">
                         <div className="flex gap-2 justify-end">
                           <Button

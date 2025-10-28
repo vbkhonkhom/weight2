@@ -627,7 +627,7 @@ function StudentDashboard({
           onClick={handleExportCsv}
           disabled={isLoading}
         >
-          ⬇️ ส่งออก CSV
+          ส่งออก CSV
         </Button>
         <Button
           variant="outline"

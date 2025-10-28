@@ -25,9 +25,10 @@ import {
   Pie, 
   Cell 
 } from "recharts";
-import { Download, FileSpreadsheet, FileText, TrendingUp, Users, Target, HelpCircle, Info } from "lucide-react";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import { Download, FileSpreadsheet, /* FileText,*/ TrendingUp, Users, Target, HelpCircle, Info } from "lucide-react";
+// PDF export disabled per request
+// import jsPDF from "jspdf";
+// import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { HelpDialog } from "@/components/ui/help-dialog";
@@ -218,59 +219,8 @@ export default function InstructorReportsPage() {
     }));
   }
 
-  const exportToPDF = async () => {
-    setLoading(true);
-    try {
-      const doc = new jsPDF();
-      
-      // ฟอนต์ไทย - ใช้ default font
-      doc.setFont("helvetica");
-      
-      // Header
-      doc.setFontSize(18);
-      doc.text("Fitness Test Report", 14, 20);
-      doc.setFontSize(12);
-      doc.text(`Date: ${new Date().toLocaleDateString("en-US")}`, 14, 28);
-      doc.text(`Class: ${selectedClass === "all" ? "All Classes" : classes.find(c => c.id === selectedClass)?.className}`, 14, 35);
-
-      // Progress Table
-      doc.setFontSize(14);
-      doc.text("Progress by Test Type", 14, 45);
-      
-      autoTable(doc, {
-        startY: 50,
-        head: [["Test Type", "Before", "After", "Improvement (%)"]],
-        body: progressData.map(item => [
-          item.name,
-          item.before.toFixed(2),
-          item.after.toFixed(2),
-          `${item.improvement > 0 ? '+' : ''}${item.improvement.toFixed(1)}%`
-        ]),
-      });
-
-      // Class Statistics
-      const finalY = (doc as any).lastAutoTable.finalY || 50;
-      doc.text("Class Statistics", 14, finalY + 15);
-      
-      autoTable(doc, {
-        startY: finalY + 20,
-        head: [["Class", "Total Students", "Tested", "Avg Improvement (%)"]],
-        body: classStats.map(stat => [
-          stat.className,
-          stat.students.toString(),
-          stat.tested.toString(),
-          `${stat.avgImprovement.toFixed(1)}%`
-        ]),
-      });
-
-      doc.save(`fitness-report-${Date.now()}.pdf`);
-    } catch (error) {
-      console.error("Export PDF error:", error);
-      alert("เกิดข้อผิดพลาดในการ export PDF");
-    } finally {
-      setLoading(false);
-    }
-  };
+  // PDF export disabled
+  const exportToPDF = undefined;
 
   const exportToExcel = () => {
     setLoading(true);
@@ -617,6 +567,18 @@ export default function InstructorReportsPage() {
     );
   }
 
+  // เพิ่มตัวแสดงสถานะกำลังโหลดข้อมูลเมื่อดึงข้อมูลรายงาน
+  if (loading) {
+    return (
+      <AppShell title="รายงานและสถิติ">
+        <div className="py-16 flex flex-col items-center gap-3 text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+          <p className="text-muted">กำลังโหลดข้อมูลรายงาน...</p>
+        </div>
+      </AppShell>
+    );
+  }
+
   const totalStudents = classStats.reduce((sum, stat) => sum + stat.students, 0);
   const totalTested = classStats.reduce((sum, stat) => sum + stat.tested, 0);
   const avgImprovement = classStats.reduce((sum, stat) => sum + stat.avgImprovement, 0) / classStats.length;
@@ -651,15 +613,7 @@ export default function InstructorReportsPage() {
               <Download className="h-4 w-4" />
               Export CSV
             </Button>
-            <Button
-              onClick={exportToPDF}
-              disabled={loading}
-              variant="outline"
-              className="flex items-center gap-2"
-            >
-              <FileText className="h-4 w-4" />
-              Export PDF
-            </Button>
+            {/* PDF export disabled */}
             <Button
               onClick={exportToExcel}
               disabled={loading}

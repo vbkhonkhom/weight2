@@ -27,8 +27,12 @@ export default function Home() {
     }
   }, []);
 
-  // Remove auto-redirect to allow users to see the landing page
-  // Users will be redirected only after successful login via the LoginForm
+  // หากล็อกอินอยู่แล้ว ให้พาไปหน้าแดชบอร์ดทันที (ลบหน้า "ยินดีต้อนรับกลับ")
+  useEffect(() => {
+    if (!isRestoring && session?.user && session?.token) {
+      router.replace("/dashboard");
+    }
+  }, [isRestoring, session, router]);
   
   // Optional: Add a "Go to Dashboard" button for existing logged-in users
   const canAccessDashboard = session?.user && session?.token;
@@ -89,42 +93,7 @@ export default function Home() {
         <section className="flex items-center justify-center bg-gradient-to-br from-surface-strong to-surface px-4 py-8 sm:px-8 lg:px-10 lg:py-12">
           <div className="w-full max-w-md">
             <div className="rounded-3xl border border-border-strong/80 bg-surface-elevated p-6 shadow-strong backdrop-blur-sm sm:p-8">
-              {canAccessDashboard && !isRestoring ? (
-                /* Already logged in - show dashboard access */
-                <div className="text-center space-y-6 animate-slideUp">
-                  <div className="mx-auto w-fit rounded-full bg-gradient-to-r from-success to-emerald-400 p-4 shadow-lg">
-                    <div className="text-white text-3xl">✓</div>
-                  </div>
-                  <div className="space-y-2">
-                    <h3 className="text-xl font-semibold text-primary">
-                      ยินดีต้อนรับกลับ!
-                    </h3>
-                    <p className="text-sm text-muted leading-relaxed">
-                      คุณได้เข้าสู่ระบบแล้ว สามารถเข้าใช้งานแดชบอร์ดได้เลย
-                    </p>
-                  </div>
-                  <div className="space-y-3">
-                    <Button
-                      onClick={() => router.push("/dashboard")}
-                      className="w-full"
-                      size="lg"
-                    >
-                      เข้าสู่แดชบอร์ด
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        // Clear session data
-                        localStorage.removeItem('wthFitness.session');
-                        window.location.reload();
-                      }}
-                      className="w-full text-sm"
-                    >
-                      ออกจากระบบ
-                    </Button>
-                  </div>
-                </div>
-              ) : (
+              {!(canAccessDashboard && !isRestoring) ? (
                 /* Not logged in - show login/register forms */
                 <div className="space-y-6">
                   <div className="flex items-center justify-between bg-surface rounded-xl p-1">
@@ -157,7 +126,7 @@ export default function Home() {
                     {activeTab === "login" ? <LoginForm /> : <RegisterForm />}
                   </div>
                 </div>
-              )}
+              ) : null}
               
               {/* Help section */}
               <div className="mt-8 rounded-xl bg-gradient-to-r from-surface to-surface-strong px-4 py-3 text-xs text-muted border border-border/50">

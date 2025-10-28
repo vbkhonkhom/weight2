@@ -6483,16 +6483,29 @@ function requestPasswordReset(payload) {
     // Save OTP to password_resets sheet
     const sheet = getOrCreateSheet('password_resets');
     
-    // Check if sheet has headers, if not add them
+    // Ensure headers exist (for robustness on older sheets)
     const lastRow = sheet.getLastRow();
     if (lastRow === 0) {
       sheet.getRange(1, 1, 1, 6).setValues([
         ['token', 'email', 'created_at', 'expires_at', 'user_id', 'used_at']
       ]);
+    } else {
+      const headerRow = sheet.getRange(1, 1, 1, Math.max(6, sheet.getLastColumn())).getValues()[0];
+      // If header missing or wrong, attempt to set correct header without touching data
+      const expected = ['token', 'email', 'created_at', 'expires_at', 'user_id', 'used_at'];
+      const isHeaderOk = expected.every((name, idx) => String(headerRow[idx] || '').toLowerCase() === name);
+      if (!isHeaderOk) {
+        // Only write header cells if they are empty to avoid overwriting custom headers
+        for (let i = 0; i < expected.length; i++) {
+          const cell = sheet.getRange(1, i + 1);
+          const val = String(headerRow[i] || '').trim();
+          if (!val) cell.setValue(expected[i]);
+        }
+      }
     }
     
     sheet.appendRow([
-      otpCode,
+      "'" + otpCode, // Force as text with leading apostrophe
       email,
       now,
       expiryTime,
@@ -6568,31 +6581,53 @@ function resetPassword(payload) {
   const data = sheet.getDataRange().getValues();
   const now = new Date();
   
-  // Find OTP record (be robust about types and spacing)
+  // Map columns by header names if available
+  const header = (data[0] || []).map((h) => String(h || '').trim().toLowerCase());
+  const tokenIdx = header.indexOf('token');
+  const emailIdx = header.indexOf('email');
+  const expiresIdx = header.indexOf('expires_at');
+  const usedAtIdx = header.indexOf('used_at');
+  
+  const idx = {
+    token: tokenIdx >= 0 ? tokenIdx : 0,
+    email: emailIdx >= 0 ? emailIdx : 1,
+    expires: expiresIdx >= 0 ? expiresIdx : 3,
+    usedAt: usedAtIdx >= 0 ? usedAtIdx : 5,
+  };
+
+  // Find latest matching OTP record (search from bottom to top)
   let resetRow = null;
   let rowIndex = -1;
-  const targetOtp = String(otp).trim();
+  const targetOtp = String(otp).trim().replace(/^'/, ''); // Remove leading apostrophe if any
   const targetEmail = String(email).trim().toLowerCase();
 
-  for (let i = 1; i < data.length; i++) {
+  for (let i = data.length - 1; i >= 1; i--) {
     const row = data[i];
-    const rowOtp = String(row[0]).trim();
-    const rowEmail = String(row[1]).trim().toLowerCase();
+    const rowOtp = String(row[idx.token] || '').trim().replace(/^'/, ''); // Normalize: remove apostrophe, trim
+    const rowEmail = String(row[idx.email]).trim().toLowerCase();
     if (rowOtp === targetOtp && rowEmail === targetEmail) {
-      const expiryCell = row[3];
-      const expiryTime = expiryCell instanceof Date ? expiryCell : new Date(expiryCell);
-      const usedAt = row[5];
-      
+      const expiryCell = row[idx.expires];
+      const expiryTime = (expiryCell instanceof Date)
+        ? expiryCell
+        : (typeof expiryCell === 'number')
+          ? new Date(Math.round((expiryCell - 25569) * 86400 * 1000)) // Excel serial date fallback
+          : new Date(expiryCell);
+      const usedAt = row[idx.usedAt];
+
       // Check if OTP is still valid (not expired)
-      if (now > expiryTime) {
+      if (!(expiryTime instanceof Date) || isNaN(expiryTime.getTime())) {
+        // If cannot parse expiry, treat as expired to be safe
         throw new Error('รหัส OTP หมดอายุแล้ว กรุณาขอรหัสใหม่');
       }
-      
+      if (now.getTime() > expiryTime.getTime()) {
+        throw new Error('รหัส OTP หมดอายุแล้ว กรุณาขอรหัสใหม่');
+      }
+
       // Check if OTP was already used
       if (usedAt) {
         throw new Error('รหัส OTP นี้ถูกใช้แล้ว กรุณาขอรหัสใหม่');
       }
-      
+
       resetRow = row;
       rowIndex = i + 1; // sheet row index (1-based)
       break;
@@ -6635,7 +6670,7 @@ function resetPassword(payload) {
   }
   
   // Mark OTP as used (col 6 = used_at)
-  sheet.getRange(rowIndex, 6).setValue(new Date().toISOString());
+  sheet.getRange(rowIndex, idx.usedAt + 1).setValue(new Date().toISOString());
   
   return {
     success: true,
