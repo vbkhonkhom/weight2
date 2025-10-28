@@ -33,15 +33,20 @@ type NavItem = {
   href: string;
   label: string;
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  roles?: Array<"student" | "instructor">;
+  roles?: Array<"student" | "athlete" | "instructor">;
 };
 
 // ลด Navigation ให้เหลือแค่เมนูหลักๆ ที่จำเป็น - เพื่อความเรียบง่าย
-const BASE_NAV: Record<"student" | "instructor", NavItem[]> = {
+const BASE_NAV: Record<"student" | "athlete" | "instructor", NavItem[]> = {
   student: [
     { href: "/dashboard", label: "หน้าหลัก", icon: LayoutDashboard },
     { href: "/dashboard/tests", label: "บันทึกผล", icon: ClipboardList },
     { href: "/standards", label: "ดูเกณฑ์", icon: GraduationCap },
+  ],
+  athlete: [
+    { href: "/dashboard", label: "หน้าหลัก", icon: LayoutDashboard },
+    { href: "/dashboard/tests", label: "บันทึกผล", icon: ClipboardList },
+    { href: "/standards", label: "เกณฑ์นักกีฬา", icon: Trophy },
   ],
   instructor: [
     { href: "/dashboard", label: "หน้าหลัก", icon: LayoutDashboard },

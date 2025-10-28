@@ -2411,10 +2411,18 @@ function getClassStudents(user, classId) {
   const allResults = listAllTestResults();
 
   const tests = ["bmi", "sit_and_reach", "hand_grip", "chair_stand", "step_up"];
-  
+  const scoreToLevel = (score) => {
+    if (score >= 90) return "ดีเยี่ยม";
+    if (score >= 80) return "ดี";
+    if (score >= 70) return "ปานกลาง";
+    return "ต้องพัฒนา";
+  };
+
   const students = classStudents.map((student) => {
     // ดึงผลการทดสอบล่าสุดของแต่ละการทดสอบ
     const testResults = {};
+    const latestByTest = {};
+    const testScores = {};
     let totalScore = 0;
     let testCount = 0;
     let lastTestDate = null;
@@ -2422,25 +2430,29 @@ function getClassStudents(user, classId) {
     tests.forEach((test) => {
       const latest = latestResultForStudent(allResults, student.id, test);
       if (latest) {
-        const value = Number(latest.derived_value || latest.value);
-        testResults[test] = value;
-        
+        const rawValue = Number(latest.derived_value || latest.value);
+        if (Number.isFinite(rawValue)) {
+          testResults[test] = rawValue;
+        }
+        latestByTest[test] = latest;
+
         // คำนวณคะแนนจากเกณฑ์ (ตัวอย่าง)
         let score = 0;
         if (test === "bmi") {
           // BMI scoring: 18.5-24.9 = 100, นอกช่วงลดคะแนน
-          if (value >= 18.5 && value <= 24.9) score = 100;
-          else if (value >= 17 && value < 18.5) score = 80;
-          else if (value > 24.9 && value <= 29.9) score = 70;
+          if (rawValue >= 18.5 && rawValue <= 24.9) score = 100;
+          else if (rawValue >= 17 && rawValue < 18.5) score = 80;
+          else if (rawValue > 24.9 && rawValue <= 29.9) score = 70;
           else score = 50;
         } else {
           // ตัวอย่างการให้คะแนนการทดสอบอื่นๆ
-          score = Math.min(100, Math.max(0, value * 10)); // ปรับตามเกณฑ์จริง
+          score = Math.min(100, Math.max(0, rawValue * 10)); // ปรับตามเกณฑ์จริง
         }
-        
+
         totalScore += score;
         testCount++;
-        
+        testScores[test] = score;
+
         // อัปเดตวันที่ทดสอบล่าสุด
         const testDate = new Date(latest.recorded_at); // ← ใช้ recorded_at ให้ตรงกับ schema
         if (!lastTestDate || testDate > lastTestDate) {
@@ -2449,16 +2461,121 @@ function getClassStudents(user, classId) {
       }
     });
 
-    // คำนวณคะแนนรวมและระดับผลงาน
-    const overallScore = testCount > 0 ? Math.round(totalScore / testCount) : 0;
-    let performanceLevel = 'needs_improvement';
-    if (overallScore >= 90) performanceLevel = 'excellent';
-    else if (overallScore >= 80) performanceLevel = 'good';
-    else if (overallScore >= 70) performanceLevel = 'average';
+    // เลือกข้อมูลสัดส่วนร่างกายล่าสุด (เน้น after หากมี)
+    const measurementRecords = listBodyMeasurementsForUser(student.id);
+    let latestMeasurementRecord = null;
+    if (measurementRecords.length > 0) {
+      const afterRecords = measurementRecords.filter((row) => row.phase === "after");
+      const pool = afterRecords.length > 0 ? afterRecords : measurementRecords;
+      latestMeasurementRecord = pool.reduce((prev, current) => {
+        if (!prev) return current;
+        const prevTime = new Date(prev.recorded_at || 0).getTime();
+        const currentTime = new Date(current.recorded_at || 0).getTime();
+        return currentTime > prevTime ? current : prev;
+      }, null);
+    }
 
-    // คำนวณค่าองค์ประกอบร่างกาย (ตัวอย่าง)
-    const bodyFat = testResults.bmi ? (testResults.bmi - 18.5) * 2 + 15 : 0; // สูตรประมาณ
-    const muscleMass = student.gender === 'male' ? 45 - (bodyFat * 0.5) : 35 - (bodyFat * 0.4); // สูตรประมาณ
+    const measurementPayload = latestMeasurementRecord
+      ? mapBodyMeasurementRecordToResponse(latestMeasurementRecord)
+      : null;
+
+    const measurementNumber = (value) =>
+      value === "" || value === null || value === undefined ? null : Number(value);
+    const measurementLookup = (key) =>
+      measurementPayload && measurementPayload[key] !== undefined
+        ? measurementNumber(measurementPayload[key])
+        : null;
+
+    const createFitnessMetric = (testType, fallbackMeasurementKey) => {
+      const latest = latestByTest[testType];
+      const rawValue = latest ? Number(latest.derived_value || latest.value) : null;
+      const measurementValue =
+        fallbackMeasurementKey && measurementLookup(fallbackMeasurementKey);
+      const value =
+        rawValue !== null && Number.isFinite(rawValue)
+          ? roundNumber(rawValue, 2)
+          : measurementValue !== null && measurementValue !== undefined
+            ? roundNumber(Number(measurementValue), 2)
+            : null;
+      const evaluation =
+        (latest && latest.evaluation) ||
+        (testScores[testType] !== undefined ? scoreToLevel(testScores[testType]) : "");
+      return {
+        value,
+        evaluation,
+      };
+    };
+
+    const bmiValue =
+      (testResults.bmi !== undefined ? testResults.bmi : null) ??
+      measurementLookup("bmi");
+    const bodyFat =
+      bmiValue !== null && bmiValue !== undefined
+        ? Math.max(5, Math.min(50, (bmiValue - 18.5) * 2 + 15))
+        : null;
+    const muscleMass =
+      bodyFat !== null
+        ? Math.max(
+            20,
+            Math.min(
+              70,
+              student.gender === "male"
+                ? 45 - bodyFat * 0.5
+                : 35 - bodyFat * 0.4,
+            ),
+          )
+        : null;
+
+    const overallScoreValue = testCount > 0 ? Math.round(totalScore / testCount) : null;
+    let performanceLevel = "needs_improvement";
+    if (overallScoreValue !== null) {
+      if (overallScoreValue >= 90) performanceLevel = "excellent";
+      else if (overallScoreValue >= 80) performanceLevel = "good";
+      else if (overallScoreValue >= 70) performanceLevel = "average";
+    }
+
+    const fitnessMetrics = {
+      muscularStrength: createFitnessMetric("hand_grip", "muscularStrength"),
+      muscularEndurance: createFitnessMetric("chair_stand", "muscularEndurance"),
+      flexibility: createFitnessMetric("sit_and_reach", "flexibility"),
+      bodyFat: {
+        value: bodyFat !== null ? roundNumber(bodyFat, 1) : null,
+        evaluation:
+          (latestByTest.bmi && latestByTest.bmi.evaluation) ||
+          (testScores.bmi !== undefined ? scoreToLevel(testScores.bmi) : ""),
+      },
+      cardioRespiratoryEndurance: createFitnessMetric(
+        "step_up",
+        "cardioRespiratoryEndurance",
+      ),
+    };
+
+    const bodyMeasurements = measurementPayload
+      ? {
+          recordedAt: measurementPayload.recordedAt || null,
+          phase: measurementPayload.phase || null,
+          weight: measurementLookup("weight"),
+          height: measurementLookup("height"),
+          pulse: measurementLookup("pulse"),
+          neck: measurementLookup("neck"),
+          shoulderLeft: measurementLookup("shoulderLeft"),
+          shoulderRight: measurementLookup("shoulderRight"),
+          upperArmLeft: measurementLookup("upperArmLeft"),
+          upperArmRight: measurementLookup("upperArmRight"),
+          wristLeft: measurementLookup("wristLeft"),
+          wristRight: measurementLookup("wristRight"),
+          chest: measurementLookup("chest"),
+          abdomen: measurementLookup("abdomen"),
+          waist: measurementLookup("waist"),
+          hip: measurementLookup("hip"),
+          thighLeft: measurementLookup("thighLeft"),
+          thighRight: measurementLookup("thighRight"),
+          calfLeft: measurementLookup("calfLeft"),
+          calfRight: measurementLookup("calfRight"),
+          ankleLeft: measurementLookup("ankleLeft"),
+          ankleRight: measurementLookup("ankleRight"),
+        }
+      : null;
 
     return {
       id: student.id,
@@ -2467,15 +2584,26 @@ function getClassStudents(user, classId) {
       age: calculateAge(student.birthdate),
       gender: student.gender,
       role: student.role, // Include role for frontend to display badge
-      latestBMI: testResults.bmi || null,
-      testResults: testCount > 0 ? {
-        bmi: testResults.bmi || 0,
-        bodyFat: Math.max(5, Math.min(50, bodyFat)), // ขอบเขต 5-50%
-        muscleMass: Math.max(20, Math.min(70, muscleMass)), // ขอบเขต 20-70kg
-        overallScore,
-        lastTestDate: lastTestDate ? lastTestDate.toISOString().split('T')[0] : null
-      } : null,
-      performanceLevel
+      latestBMI:
+        bmiValue !== null && bmiValue !== undefined ? roundNumber(bmiValue, 2) : null,
+      testResults:
+        overallScoreValue !== null
+          ? {
+              bmi:
+                bmiValue !== null && bmiValue !== undefined
+                  ? roundNumber(bmiValue, 2)
+                  : null,
+              bodyFat: bodyFat !== null ? roundNumber(bodyFat, 1) : null,
+              muscleMass: muscleMass !== null ? roundNumber(muscleMass, 1) : null,
+              overallScore: overallScoreValue,
+              lastTestDate: lastTestDate
+                ? lastTestDate.toISOString().split("T")[0]
+                : null,
+            }
+          : null,
+      performanceLevel,
+      fitnessMetrics,
+      bodyMeasurements,
     };
   });
 
@@ -6598,12 +6726,20 @@ function resetPassword(payload) {
   // Find latest matching OTP record (search from bottom to top)
   let resetRow = null;
   let rowIndex = -1;
-  const targetOtp = String(otp).trim().replace(/^'/, ''); // Remove leading apostrophe if any
+  const normalizeOtp = (value) =>
+    String(value == null ? "" : value)
+      .replace(/[^\d]/g, "")
+      .trim();
+
+  const targetOtp = normalizeOtp(otp); // Normalize OTP to digits only
+  if (targetOtp.length !== 6) {
+    throw new Error('รหัส OTP ไม่ถูกต้องหรือหมดอายุแล้ว');
+  }
   const targetEmail = String(email).trim().toLowerCase();
 
   for (let i = data.length - 1; i >= 1; i--) {
     const row = data[i];
-    const rowOtp = String(row[idx.token] || '').trim().replace(/^'/, ''); // Normalize: remove apostrophe, trim
+    const rowOtp = normalizeOtp(row[idx.token]); // Normalize: remove apostrophe, spaces, non-digits
     const rowEmail = String(row[idx.email]).trim().toLowerCase();
     if (rowOtp === targetOtp && rowEmail === targetEmail) {
       const expiryCell = row[idx.expires];
@@ -6656,12 +6792,7 @@ function resetPassword(payload) {
     // email อยู่คอลัมน์ที่ 4 -> index 3
     if (row[3] && row[3].toLowerCase() === email.toLowerCase()) {
       // Hash password (simple method for demo - ใช้ hashing จริงจังในโปรดักชัน)
-      const hashedPassword = Utilities.base64Encode(
-        Utilities.computeDigest(
-          Utilities.DigestAlgorithm.SHA_256,
-          newPassword + email
-        )
-      );
+      const hashedPassword = hashPassword(newPassword);
       
       // password_hash อยู่คอลัมน์ที่ 5 -> index 4
       usersSheet.getRange(i + 1, 5).setValue(hashedPassword);

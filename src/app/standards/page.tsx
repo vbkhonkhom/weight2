@@ -178,10 +178,13 @@ export default function StandardsPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const swrKey = session?.token ? ["standards", session.token] : null;
+  // กำหนด audience ตาม role: นักกีฬาดูเกณฑ์นักกีฬา, นักเรียนทั่วไปดูเกณฑ์ทั่วไป
+  const audience = session?.user?.role === "athlete" ? "athlete" : "general";
+
+  const swrKey = session?.token ? ["standards", session.token, audience] : null;
   const { data, isLoading, error, mutate } = useSWR(
     swrKey,
-    async ([, token]) => api.listStandards(token, "general"),
+    async ([, token, aud]) => api.listStandards(token, aud as "general" | "athlete"),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
 
@@ -212,7 +215,7 @@ export default function StandardsPage() {
         { key: "comparison", label: "รูปแบบ" },
         { key: "audience", label: "กลุ่มผู้ใช้" },
       ],
-      `standards-general-${selectedTestType}-th.csv`,
+      `standards-${audience}-${selectedTestType}-th.csv`,
     );
   };
 
@@ -299,48 +302,64 @@ export default function StandardsPage() {
 
   return (
     <AppShell
-      title="เกณฑ์มาตรฐาน"
-      description="เกณฑ์การประเมินสมรรถภาพทางกายตามมาตรฐานกรมพลศึกษา"
+      title={audience === "athlete" ? "เกณฑ์นักกีฬา" : "เกณฑ์มาตรฐาน"}
+      description={
+        audience === "athlete"
+          ? "เกณฑ์การประเมินสมรรถภาพทางกายสำหรับนักกีฬา (เข้มงวดกว่าเกณฑ์ทั่วไป)"
+          : "เกณฑ์การประเมินสมรรถภาพทางกายตามมาตรฐานกรมพลศึกษา"
+      }
       actions={
         <div className="flex gap-2">
           <HelpDialog
-            title="คู่มือการใช้งานเกณฑ์มาตรฐาน"
+            title={audience === "athlete" ? "คู่มือเกณฑ์นักกีฬา" : "คู่มือการใช้งานเกณฑ์มาตรฐาน"}
             content={
               <div className="space-y-4">
                 <section>
-                  <h3 className="text-lg font-semibold mb-2">📊 เกณฑ์มาตรฐานคืออะไร?</h3>
+                  <h3 className="text-lg font-semibold mb-2">
+                    {audience === "athlete" ? "🏆 เกณฑ์นักกีฬาคืออะไร?" : "📊 เกณฑ์มาตรฐานคืออะไร?"}
+                  </h3>
                   <p className="text-sm text-muted leading-relaxed">
-                    เกณฑ์มาตรฐานคือค่ามาตรฐานที่ใช้ในการประเมินผลการทดสอบสมรรถภาพทางกาย
-                    จัดทำโดยกรมพลศึกษา แบ่งตามช่วงอายุและเพศ
+                    {audience === "athlete"
+                      ? "เกณฑ์นักกีฬาคือมาตรฐานการประเมินที่เข้มงวดกว่าเกณฑ์ทั่วไป สำหรับผู้ที่ต้องการพัฒนาสมรรถภาพในระดับสูง แบ่งตามช่วงอายุและเพศ"
+                      : "เกณฑ์มาตรฐานคือค่ามาตรฐานที่ใช้ในการประเมินผลการทดสอบสมรรถภาพทางกาย จัดทำโดยกรมพลศึกษา แบ่งตามช่วงอายุและเพศ"}
                   </p>
                 </section>
 
                 <section>
                   <h3 className="text-lg font-semibold mb-2">🎯 การใช้งาน</h3>
                   <ul className="list-disc list-inside space-y-2 text-sm text-muted">
-                    <li>ดูเกณฑ์มาตรฐานทั้งหมด หรือกรองตามประเภทการทดสอบ</li>
-                    <li>ระบบจะใช้เกณฑ์นี้ในการประเมินผลการทดสอบของนักเรียนโดยอัตโนมัติ</li>
-                    <li>อาจารย์สามารถแก้ไขหรือลบเกณฑ์ได้</li>
+                    <li>ดูเกณฑ์{audience === "athlete" ? "นักกีฬา" : "มาตรฐาน"}ทั้งหมด หรือกรองตามประเภทการทดสอบ</li>
+                    <li>ระบบจะใช้เกณฑ์นี้ในการประเมินผลการทดสอบของคุณโดยอัตโนมัติ</li>
+                    {canEdit && <li>อาจารย์สามารถแก้ไขหรือลบเกณฑ์ได้</li>}
+                    {audience === "athlete" && (
+                      <li className="text-amber-600 font-medium">
+                        ⚠️ หากยังไม่มีเกณฑ์นักกีฬาสำหรับการทดสอบใดๆ จะแสดง "ยังไม่มีเกณฑ์นักกีฬา"
+                      </li>
+                    )}
                   </ul>
                 </section>
 
-                <section>
-                  <h3 className="text-lg font-semibold mb-2">✏️ การแก้ไขเกณฑ์ (สำหรับอาจารย์)</h3>
-                  <ol className="list-decimal list-inside space-y-2 text-sm text-muted">
-                    <li>คลิกปุ่ม "แก้ไข" ในการ์ดเกณฑ์ที่ต้องการ</li>
-                    <li>เลือกหมวดหมู่ที่ต้องการแก้ไข</li>
-                    <li>ใส่ค่าต่ำสุด (Min) และค่าสูงสุด (Max)</li>
-                    <li>กดปุ่ม "บันทึก"</li>
-                  </ol>
-                </section>
+                {canEdit && (
+                  <>
+                    <section>
+                      <h3 className="text-lg font-semibold mb-2">✏️ การแก้ไขเกณฑ์ (สำหรับอาจารย์)</h3>
+                      <ol className="list-decimal list-inside space-y-2 text-sm text-muted">
+                        <li>คลิกปุ่ม "แก้ไข" ในการ์ดเกณฑ์ที่ต้องการ</li>
+                        <li>เลือกหมวดหมู่ที่ต้องการแก้ไข</li>
+                        <li>ใส่ค่าต่ำสุด (Min) และค่าสูงสุด (Max)</li>
+                        <li>กดปุ่ม "บันทึก"</li>
+                      </ol>
+                    </section>
 
-                <section>
-                  <h3 className="text-lg font-semibold mb-2">🗑️ การลบเกณฑ์</h3>
-                  <p className="text-sm text-rose-600 leading-relaxed">
-                    ⚠️ <strong>คำเตือน:</strong> การลบเกณฑ์จะลบทั้งกลุ่มอายุและเพศนั้นๆ
-                    ไม่สามารถกู้คืนได้ กรุณาตรวจสอบให้แน่ใจก่อนลบ
-                  </p>
-                </section>
+                    <section>
+                      <h3 className="text-lg font-semibold mb-2">🗑️ การลบเกณฑ์</h3>
+                      <p className="text-sm text-rose-600 leading-relaxed">
+                        ⚠️ <strong>คำเตือน:</strong> การลบเกณฑ์จะลบทั้งกลุ่มอายุและเพศนั้นๆ
+                        ไม่สามารถกู้คืนได้ กรุณาตรวจสอบให้แน่ใจก่อนลบ
+                      </p>
+                    </section>
+                  </>
+                )}
 
                 <section>
                   <h3 className="text-lg font-semibold mb-2">💡 เคล็ดลับ</h3>
@@ -386,8 +405,31 @@ export default function StandardsPage() {
         )}
 
         {!isLoading && groupedStandards.length === 0 && (
-          <Card className="rounded-3xl border border-border/60 bg-surface p-10 text-center text-muted">
-            ยังไม่มีเกณฑ์สำหรับการทดสอบนี้
+          <Card className="rounded-3xl border border-border/60 bg-surface p-10 text-center">
+            <div className="mx-auto max-w-md space-y-4">
+              <div className="text-4xl">
+                {audience === "athlete" ? "🏆" : "📊"}
+              </div>
+              <h3 className="text-xl font-semibold text-primary">
+                {audience === "athlete" ? "ยังไม่มีเกณฑ์นักกีฬา" : "ยังไม่มีเกณฑ์มาตรฐาน"}
+              </h3>
+              <p className="text-sm text-muted leading-relaxed">
+                {audience === "athlete"
+                  ? "ขณะนี้ยังไม่มีเกณฑ์นักกีฬาสำหรับการทดสอบที่เลือก กรุณาติดต่ออาจารย์ผู้สอนเพื่อเพิ่มเกณฑ์"
+                  : selectedTestType === "all"
+                  ? "ยังไม่มีเกณฑ์มาตรฐานในระบบ"
+                  : `ยังไม่มีเกณฑ์สำหรับ${TEST_TYPE_DETAILS[selectedTestType].label}`}
+              </p>
+              {canEdit && (
+                <Button
+                  variant="secondary"
+                  onClick={() => router.push("/standards/manage")}
+                  className="mt-4"
+                >
+                  เพิ่มเกณฑ์ใหม่
+                </Button>
+              )}
+            </div>
           </Card>
         )}
 

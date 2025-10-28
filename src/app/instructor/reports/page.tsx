@@ -599,7 +599,7 @@ export default function InstructorReportsPage() {
             </div>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <HelpDialog
               title="คู่มือการใช้งาน - รายงานและสถิติ"
               content={InstructorHelpContent.reports}
@@ -608,33 +608,37 @@ export default function InstructorReportsPage() {
               onClick={exportToGroupCsv}
               disabled={loading}
               variant="outline"
-              className="flex items-center gap-2"
+              className="flex-1 sm:flex-none min-h-[44px] flex items-center justify-center gap-2 px-3"
             >
               <Download className="h-4 w-4" />
-              Export CSV
+              <span className="hidden sm:inline">Export CSV</span>
             </Button>
             {/* PDF export disabled */}
             <Button
               onClick={exportToExcel}
               disabled={loading}
-              className="flex items-center gap-2"
+              className="flex-1 sm:flex-none min-h-[44px] flex items-center justify-center gap-2 px-3"
             >
               <FileSpreadsheet className="h-4 w-4" />
-              Export Excel
+              <span className="hidden sm:inline">Export Excel</span>
             </Button>
           </div>
         </div>
 
         {/* Filters */}
         <Card>
-          <CardHeader>
-            <CardTitle>ตัวกรอง</CardTitle>
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg">ตัวกรอง</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <CardContent className="px-4 sm:px-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               <div>
-                <label className="text-sm font-medium mb-2 block">ห้องเรียน</label>
-                <Select value={selectedClass} onChange={(e) => setSelectedClass(e.target.value)}>
+                <label className="text-xs sm:text-sm font-medium mb-2 block">ห้องเรียน</label>
+                <Select 
+                  value={selectedClass} 
+                  onChange={(e) => setSelectedClass(e.target.value)}
+                  className="min-h-[44px]"
+                >
                   <option value="all">ทั้งหมด</option>
                   {classes.map(cls => (
                     <option key={cls.id} value={cls.id}>
@@ -645,8 +649,12 @@ export default function InstructorReportsPage() {
               </div>
 
               <div>
-                <label className="text-sm font-medium mb-2 block">ประเภทการทดสอบ</label>
-                <Select value={selectedTestType} onChange={(e) => setSelectedTestType(e.target.value)}>
+                <label className="text-xs sm:text-sm font-medium mb-2 block">ประเภทการทดสอบ</label>
+                <Select 
+                  value={selectedTestType} 
+                  onChange={(e) => setSelectedTestType(e.target.value)}
+                  className="min-h-[44px]"
+                >
                   <option value="all">ทั้งหมด</option>
                   <option value="bmi">BMI</option>
                   <option value="flexibility">ความยืดหยุ่น</option>
@@ -660,31 +668,31 @@ export default function InstructorReportsPage() {
         </Card>
 
         {/* Statistics Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           <Card>
-            <CardHeader className="pb-2">
-              <div className="text-sm font-medium text-muted">
+            <CardHeader className="pb-2 px-4 sm:px-6">
+              <div className="text-xs sm:text-sm font-medium text-muted">
                 จำนวนนักเรียนทั้งหมด
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-4 sm:px-6">
               <div className="flex items-center justify-between">
-                <div className="text-3xl font-bold">{totalStudents}</div>
-                <Users className="h-8 w-8 text-blue-500" />
+                <div className="text-2xl sm:text-3xl font-bold">{totalStudents}</div>
+                <Users className="h-6 w-6 sm:h-8 sm:w-8 text-blue-500" />
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-2">
-              <div className="text-sm font-medium text-muted">
+            <CardHeader className="pb-2 px-4 sm:px-6">
+              <div className="text-xs sm:text-sm font-medium text-muted">
                 ทดสอบแล้ว
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-4 sm:px-6">
               <div className="flex items-center justify-between">
-                <div className="text-3xl font-bold">{totalTested}</div>
-                <Target className="h-8 w-8 text-green-500" />
+                <div className="text-2xl sm:text-3xl font-bold">{totalTested}</div>
+                <Target className="h-6 w-6 sm:h-8 sm:w-8 text-green-500" />
               </div>
               <p className="text-xs text-muted mt-1">
                 {((totalTested / totalStudents) * 100).toFixed(1)}% ของทั้งหมด
@@ -693,17 +701,17 @@ export default function InstructorReportsPage() {
           </Card>
 
           <Card>
-            <CardHeader className="pb-2">
-              <div className="text-sm font-medium text-muted">
+            <CardHeader className="pb-2 px-4 sm:px-6">
+              <div className="text-xs sm:text-sm font-medium text-muted">
                 การพัฒนาเฉลี่ย
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-4 sm:px-6">
               <div className="flex items-center justify-between">
-                <div className="text-3xl font-bold text-green-600">
+                <div className="text-2xl sm:text-3xl font-bold text-green-600">
                   +{avgImprovement.toFixed(1)}%
                 </div>
-                <TrendingUp className="h-8 w-8 text-green-500" />
+                <TrendingUp className="h-6 w-6 sm:h-8 sm:w-8 text-green-500" />
               </div>
             </CardContent>
           </Card>
@@ -711,29 +719,29 @@ export default function InstructorReportsPage() {
 
         {/* Charts */}
         <Tabs defaultValue="progress" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="progress">ความก้าวหน้า</TabsTrigger>
-            <TabsTrigger value="comparison">เปรียบเทียบ</TabsTrigger>
-            <TabsTrigger value="distribution">การกระจาย</TabsTrigger>
+          <TabsList className="grid w-full grid-cols-3 h-auto">
+            <TabsTrigger value="progress" className="min-h-[44px] text-xs sm:text-sm px-2">ความก้าวหน้า</TabsTrigger>
+            <TabsTrigger value="comparison" className="min-h-[44px] text-xs sm:text-sm px-2">เปรียบเทียบ</TabsTrigger>
+            <TabsTrigger value="distribution" className="min-h-[44px] text-xs sm:text-sm px-2">การกระจาย</TabsTrigger>
           </TabsList>
 
           {/* Progress Chart */}
           <TabsContent value="progress">
             <Card>
-              <CardHeader>
-                <CardTitle>กราฟแสดงความก้าวหน้า (ก่อน-หลัง)</CardTitle>
-                <p className="text-sm text-muted">
+              <CardHeader className="px-4 sm:px-6">
+                <CardTitle className="text-base sm:text-lg">กราฟแสดงความก้าวหน้า (ก่อน-หลัง)</CardTitle>
+                <p className="text-xs sm:text-sm text-muted">
                   เปรียบเทียบผลการทดสอบก่อนและหลังการฝึก
                 </p>
               </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={400}>
+              <CardContent className="px-2 sm:px-6">
+                <ResponsiveContainer width="100%" height={300} className="sm:h-[400px]">
                   <BarChart data={progressData}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" />
-                    <YAxis />
+                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} />
                     <Tooltip />
-                    <Legend />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
                     <Bar dataKey="before" fill="#94a3b8" name="ก่อน" />
                     <Bar dataKey="after" fill="#3b82f6" name="หลัง" />
                   </BarChart>
@@ -745,20 +753,20 @@ export default function InstructorReportsPage() {
           {/* Comparison Chart */}
           <TabsContent value="comparison">
             <Card>
-              <CardHeader>
-                <CardTitle>กราฟเปรียบเทียบการพัฒนา</CardTitle>
-                <p className="text-sm text-muted">
+              <CardHeader className="px-4 sm:px-6">
+                <CardTitle className="text-base sm:text-lg">กราฟเปรียบเทียบการพัฒนา</CardTitle>
+                <p className="text-xs sm:text-sm text-muted">
                   เปอร์เซ็นต์การพัฒนาในแต่ละรายการทดสอบ
                 </p>
               </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={400}>
+              <CardContent className="px-2 sm:px-6">
+                <ResponsiveContainer width="100%" height={300} className="sm:h-[400px]">
                   <LineChart data={progressData}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" />
-                    <YAxis />
+                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} />
                     <Tooltip />
-                    <Legend />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
                     <Line 
                       type="monotone" 
                       dataKey="improvement" 
@@ -775,14 +783,14 @@ export default function InstructorReportsPage() {
           {/* Distribution Chart */}
           <TabsContent value="distribution">
             <Card>
-              <CardHeader>
-                <CardTitle>การกระจายผลการประเมิน</CardTitle>
-                <p className="text-sm text-muted">
+              <CardHeader className="px-4 sm:px-6">
+                <CardTitle className="text-base sm:text-lg">การกระจายผลการประเมิน</CardTitle>
+                <p className="text-xs sm:text-sm text-muted">
                   สัดส่วนนักเรียนในแต่ละระดับการประเมิน
                 </p>
               </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={400}>
+              <CardContent className="px-2 sm:px-6">
+                <ResponsiveContainer width="100%" height={300} className="sm:h-[400px]">
                   <PieChart>
                     <Pie
                       data={evaluationDistribution}
@@ -790,7 +798,7 @@ export default function InstructorReportsPage() {
                       cy="50%"
                       labelLine={false}
                       label={({ name, percent }: { name?: string; percent?: number }) => `${name ?? ""} ${((percent ?? 0) * 100).toFixed(0)}%`}
-                      outerRadius={120}
+                      outerRadius={window.innerWidth < 640 ? 80 : 120}
                       fill="#8884d8"
                       dataKey="value"
                     >

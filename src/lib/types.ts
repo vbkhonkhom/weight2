@@ -49,6 +49,39 @@ export interface BodyMeasurementResponse {
   after: BodyMeasurements | null;
 }
 
+export interface FitnessMetric {
+  value: number | null;
+  evaluation: string | null;
+}
+
+type BodySizeField =
+  | "weight"
+  | "height"
+  | "pulse"
+  | "neck"
+  | "shoulderLeft"
+  | "shoulderRight"
+  | "upperArmLeft"
+  | "upperArmRight"
+  | "wristLeft"
+  | "wristRight"
+  | "chest"
+  | "abdomen"
+  | "waist"
+  | "hip"
+  | "thighLeft"
+  | "thighRight"
+  | "calfLeft"
+  | "calfRight"
+  | "ankleLeft"
+  | "ankleRight";
+
+export interface ClassStudentBodyMeasurements
+  extends Pick<BodyMeasurements, BodySizeField> {
+  recordedAt: string | null;
+  phase: BodyMeasurementPhase | null;
+}
+
 export type EvaluationCategory = string;
 
 export interface User {
@@ -81,9 +114,9 @@ export type PerformanceLevel =
   | "needs_improvement";
 
 export interface ClassStudentResults {
-  bmi: number;
-  bodyFat: number;
-  muscleMass: number;
+  bmi: number | null;
+  bodyFat: number | null;
+  muscleMass: number | null;
   overallScore: number;
   lastTestDate: string | null;
 }
@@ -98,6 +131,14 @@ export interface ClassStudent {
   latestBMI: number | null;
   testResults: ClassStudentResults | null;
   performanceLevel: PerformanceLevel;
+  fitnessMetrics?: {
+    muscularStrength?: FitnessMetric;
+    muscularEndurance?: FitnessMetric;
+    flexibility?: FitnessMetric;
+    bodyFat?: FitnessMetric;
+    cardioRespiratoryEndurance?: FitnessMetric;
+  };
+  bodyMeasurements?: ClassStudentBodyMeasurements | null;
 }
 
 export interface ClassStudentsResponse {

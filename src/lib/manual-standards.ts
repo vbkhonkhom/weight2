@@ -30,10 +30,35 @@ export function lookupManualEvaluation({
     return null;
   }
 
-  // เลือกเกณฑ์ตาม role
-  const standardRows = role === "athlete" ? ATHLETE_STANDARD_ROWS : MANUAL_STANDARD_ROWS;
+  // ถ้าเป็นนักกีฬา ลองหาเกณฑ์นักกีฬาก่อน
+  if (role === "athlete") {
+    const athleteRows = ATHLETE_STANDARD_ROWS.filter(
+      (row) =>
+        row.testType === testType &&
+        row.gender === gender &&
+        age >= row.ageMin &&
+        age <= row.ageMax,
+    );
 
-  const rows = standardRows.filter(
+    // ถ้ามีเกณฑ์นักกีฬาสำหรับการทดสอบนี้ ให้ใช้เกณฑ์นักกีฬา
+    if (athleteRows.length > 0) {
+      for (const row of athleteRows) {
+        const minOk = row.minValue == null || value >= row.minValue;
+        const maxOk = row.maxValue == null || value <= row.maxValue;
+        if (minOk && maxOk) {
+          return row.category;
+        }
+      }
+      // มีเกณฑ์นักกีฬาแต่ค่าไม่ match
+      return null;
+    }
+    
+    // ไม่มีเกณฑ์นักกีฬาสำหรับการทดสอบนี้
+    return "ยังไม่มีเกณฑ์นักกีฬา";
+  }
+
+  // ใช้เกณฑ์ทั่วไป (สำหรับนักเรียนทั่วไป)
+  const rows = MANUAL_STANDARD_ROWS.filter(
     (row) =>
       row.testType === testType &&
       row.gender === gender &&
@@ -79,6 +104,12 @@ export function enhanceTestResultWithManualStandard(
     role,
   });
 
+  // สำหรับนักกีฬา: ให้ override evaluation เสมอเพื่อใช้เกณฑ์นักกีฬา หรือแสดง "ยังไม่มีเกณฑ์นักกีฬา"
+  if (role === "athlete" && manualEvaluation) {
+    return { ...result, evaluation: manualEvaluation };
+  }
+
+  // สำหรับนักเรียนทั่วไป: override เฉพาะตอนที่ยังไม่มี evaluation หรือมีคำว่า "ไม่มีเกณฑ์"
   if (
     manualEvaluation &&
     (!result.evaluation || result.evaluation.includes("ไม่มีเกณฑ์"))

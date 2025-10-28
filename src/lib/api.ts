@@ -159,7 +159,49 @@ async function callApi<T>(args: FetchArgs): Promise<T> {
     throw new ApiError(message, res.status);
   }
 
-  const rawPayload = (await res.json()) as ApiResponse<T> & Record<string, unknown>;
+  // ตรวจสอบว่า response เป็น JSON จริงหรือไม่
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    const bodyText = await res.text();
+    
+    // ถ้าเป็น HTML (เช่น Google login page)
+    if (bodyText.trim().startsWith("<!DOCTYPE") || bodyText.trim().startsWith("<html")) {
+      // Token หมดอายุหรือ session ไม่ถูกต้อง
+      if (typeof window !== "undefined") {
+        try {
+          clearSession();
+          if (tokenExpiredHandler) {
+            tokenExpiredHandler();
+          } else {
+            const currentPath = window.location.pathname;
+            if (currentPath !== "/" && !sessionStorage.getItem("wth.auth.redirecting")) {
+              sessionStorage.setItem("wth.auth.redirecting", "1");
+              window.location.assign("/");
+              setTimeout(() => {
+                try {
+                  sessionStorage.removeItem("wth.auth.redirecting");
+                } catch {}
+              }, 100);
+            }
+          }
+        } catch {
+          // no-op
+        }
+      }
+      throw new ApiError("หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่", 401);
+    }
+    
+    throw new ApiError("เซิร์ฟเวอร์ตอบกลับข้อมูลไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง");
+  }
+
+  let rawPayload: ApiResponse<T> & Record<string, unknown>;
+  
+  try {
+    rawPayload = (await res.json()) as ApiResponse<T> & Record<string, unknown>;
+  } catch (jsonError) {
+    console.error("JSON parse error:", jsonError);
+    throw new ApiError("ไม่สามารถอ่านข้อมูลจากเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง");
+  }
 
   if (!rawPayload.success) {
     throw new ApiError(rawPayload.error ?? "Unknown API error");

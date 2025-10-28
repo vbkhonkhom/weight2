@@ -101,53 +101,108 @@ export function PerformanceComparisonPanel({
           หน้านี้ใช้เปรียบเทียบผลการประเมินระหว่างหลายชั้นเรียน พร้อมตัวกรองเพศและช่วงอายุ และสามารถส่งออก CSV ได้
         </p>
       </HelpSection>
+
+      <HelpSection title="ส่วนประกอบของหน้าจอ">
+        <HelpList
+          items={[
+            "📊 แถบสีน้ำเงิน: แสดงคะแนนเฉลี่ยของชั้นเรียนแต่ละชั้น",
+            "📏 เส้นกรอบสีเทา: แสดงค่า Benchmark (เกณฑ์มาตรฐาน)",
+            "👥 จำนวนนักเรียน: แสดงจำนวนนักเรียนที่ถูกนับรวมในการคำนวณ",
+            "🎯 คะแนนเฉลี่ย: คำนวณจากผลการทดสอบทั้งหมดของนักเรียนในชั้น",
+          ]}
+        />
+      </HelpSection>
+
       <HelpSection title="วิธีใช้งาน">
         <HelpList
           items={[
             "เลือกชั้นเรียนทางซ้ายเพื่อเพิ่มเข้าเปรียบเทียบได้หลายชั้น",
             "ตั้งค่าตัวกรองเพศและช่วงอายุเพื่อจำกัดกลุ่มข้อมูล",
-            "แถบสีน้ำเงินคือคะแนนเฉลี่ยของชั้นเรียน ส่วนเส้นกรอบประคือค่า Benchmark",
-            "กดส่งออก CSV เพื่อดาวน์โหลดผลลัพธ์",
+            "สังเกตแถบสีน้ำเงินเทียบกับเส้น Benchmark เพื่อดูว่าชั้นไหนผ่านเกณฑ์",
+            "กดส่งออก CSV เพื่อดาวน์โหลดผลลัพธ์รายละเอียด",
           ]}
         />
       </HelpSection>
+
+      <HelpSection title="การคำนวณคะแนน">
+        <p className="text-sm text-muted mb-2">
+          คะแนนเฉลี่ยของแต่ละชั้นเรียนคำนวณจาก:
+        </p>
+        <HelpList
+          items={[
+            "ผลการทดสอบสมรรถภาพทั้งหมดของนักเรียน (ความแข็งแรง ความอดทน ความยืดหยุ่น)",
+            "ข้อมูลสัดส่วนร่างกาย (BMI, เปอร์เซ็นต์ไขมัน)",
+            "แปลงเป็นคะแนนตามเกณฑ์การประเมิน (ดีมาก=5, ดี=4, ปานกลาง=3, ปรับปรุง=2)",
+            "หาค่าเฉลี่ยของนักเรียนทุกคนในชั้น",
+          ]}
+        />
+      </HelpSection>
+
       <HelpSection title="Benchmark คืออะไร?">
-        <p className="text-sm text-muted">
+        <p className="text-sm text-muted mb-2">
           Benchmark คือค่ามาตรฐานเป้าหมายที่ใช้เทียบกับผลเฉลี่ยจริง เพื่อดูว่าชั้นเรียนอยู่ในระดับใดเมื่อเทียบกับเกณฑ์ที่ตั้งไว้
         </p>
-        <HelpTip>ถ้าคะแนนเฉลี่ยยาวถึงหรือเกินเส้น Benchmark แปลว่าชั้นเรียนนั้นถึงเป้าหมายแล้ว</HelpTip>
+        <p className="text-sm text-muted mb-2">
+          ค่า Benchmark มาจาก:
+        </p>
+        <HelpList
+          items={[
+            "เกณฑ์มาตรฐานสมรรถภาพสำหรับแต่ละช่วงอายุและเพศ",
+            "คะแนนระดับ 'ดี' (4 คะแนน) ถือเป็นเป้าหมายขั้นต่ำ",
+            "ถ้าคะแนนเฉลี่ยถึงหรือเกิน Benchmark = ชั้นเรียนผ่านเกณฑ์",
+            "ถ้าต่ำกว่า = ควรให้การสนับสนุนเพิ่มเติม",
+          ]}
+        />
+        <HelpTip>ถ้าแถบสีน้ำเงินยาวถึงหรือเกินเส้น Benchmark แปลว่าชั้นเรียนนั้นถึงเป้าหมายแล้ว</HelpTip>
+      </HelpSection>
+
+      <HelpSection title="การส่งออกข้อมูล">
+        <p className="text-sm text-muted mb-2">
+          ไฟล์ CSV ที่ส่งออกจะมีข้อมูล:
+        </p>
+        <HelpList
+          items={[
+            "ชื่อชั้นเรียน และจำนวนนักเรียน",
+            "คะแนนเฉลี่ยของแต่ละรายการทดสอบ",
+            "ผลการประเมิน (ดีมาก/ดี/ปานกลาง/ปรับปรุง)",
+            "สามารถเลือกคอลัมน์ที่ต้องการส่งออกได้",
+          ]}
+        />
       </HelpSection>
     </>
   );
 
   return (
     <Card>
-      <CardHeader className="space-y-2 md:flex md:items-center md:justify-between">
-        <div>
-          <CardTitle className="text-lg font-semibold text-primary">
-            เปรียบเทียบผลลัพธ์ระหว่างชั้นเรียน
-          </CardTitle>
-          <p className="text-sm text-muted">
-            เลือกชั้นเรียนและตัวกรองเพื่อดูการเปรียบเทียบแบบเรียลไทม์
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {/* ปุ่มเปิดคู่มือหน้าเปรียบเทียบชั้นเรียน */}
-          <HelpDialog title="คู่มือการเปรียบเทียบระหว่างชั้นเรียน" content={helpContent} />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => exportToCsv(exportRows, selectedColumns)}
-            disabled={exportRows.length === 0 || selectedColumns.length === 0}
-          >
-            ส่งออก CSV
-          </Button>
-          {/* PDF export disabled */}
+      <CardHeader className="space-y-2 px-4 sm:px-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <CardTitle className="text-base sm:text-lg font-semibold text-primary">
+              เปรียบเทียบผลลัพธ์ระหว่างชั้นเรียน
+            </CardTitle>
+            <p className="text-xs sm:text-sm text-muted">
+              เลือกชั้นเรียนและตัวกรองเพื่อดูการเปรียบเทียบแบบเรียลไทม์
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {/* ปุ่มเปิดคู่มือหน้าเปรียบเทียบชั้นเรียน */}
+            <HelpDialog title="คู่มือการเปรียบเทียบระหว่างชั้นเรียน" content={helpContent} />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => exportToCsv(exportRows, selectedColumns)}
+              disabled={exportRows.length === 0 || selectedColumns.length === 0}
+              className="min-h-[44px] flex-1 sm:flex-none"
+            >
+              ส่งออก CSV
+            </Button>
+            {/* PDF export disabled */}
+          </div>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <CardContent className="space-y-6 px-4 sm:px-6">
+        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <p className="mb-2 text-xs font-medium text-muted uppercase tracking-wide">
               เลือกชั้นเรียน
@@ -161,7 +216,7 @@ export function PerformanceComparisonPanel({
                     type="button"
                     onClick={() => handleToggleClass(option.value)}
                     className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                      "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs sm:text-sm transition-colors min-h-[44px]",
                       isSelected ? "bg-accent/10 text-primary" : "hover:bg-surface",
                     )}
                   >
@@ -175,7 +230,7 @@ export function PerformanceComparisonPanel({
                 );
               })}
               {classOptions.length === 0 && (
-                <p className="text-sm text-muted">ยังไม่มีชั้นเรียนที่ดึงข้อมูล</p>
+                <p className="text-xs sm:text-sm text-muted">ยังไม่มีชั้นเรียนที่ดึงข้อมูล</p>
               )}
             </div>
           </div>
@@ -192,6 +247,7 @@ export function PerformanceComparisonPanel({
                   gender: event.target.value as ComparisonFilters["gender"],
                 }))
               }
+              className="min-h-[44px]"
             >
               {genderOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -217,6 +273,7 @@ export function PerformanceComparisonPanel({
               min={5}
               max={80}
               placeholder="เช่น 12"
+              className="min-h-[44px]"
             />
           </div>
 
@@ -236,12 +293,13 @@ export function PerformanceComparisonPanel({
               min={5}
               max={80}
               placeholder="เช่น 18"
+              className="min-h-[44px]"
             />
           </div>
         </div>
 
-        <div className="rounded-xl border border-border/60">
-          <div className="flex items-center justify-end gap-4 px-4 py-2 text-[11px] text-muted">
+        <div className="rounded-xl border border-border/60 overflow-x-auto">
+          <div className="flex items-center justify-end gap-2 sm:gap-4 px-3 sm:px-4 py-2 text-[10px] sm:text-[11px] text-muted min-w-[300px]">
             <div className="flex items-center gap-2">
               <span className="inline-block h-2 w-4 rounded-full bg-gradient-to-r from-accent to-accent-light" />
               <span>ค่าเฉลี่ยชั้นเรียน</span>

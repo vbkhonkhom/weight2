@@ -64,16 +64,20 @@
 
 [data-theme="dark"] .text-gray-900,
 [data-theme="dark"] .text-gray-800 {
-  color: var(--primary) !important;
+  color: #f1f5f9 !important;
 }
 
 [data-theme="dark"] .text-gray-700 {
-  color: var(--subtle) !important;
+  color: #e2e8f0 !important;
 }
 
 [data-theme="dark"] .text-gray-600,
 [data-theme="dark"] .text-gray-500 {
-  color: var(--muted) !important;
+  color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .text-gray-400 {
+  color: #94a3b8 !important;
 }
 
 [data-theme="dark"] .bg-gray-100,
@@ -84,6 +88,19 @@
 [data-theme="dark"] .border-gray-200,
 [data-theme="dark"] .border-gray-300 {
   border-color: var(--border) !important;
+}
+
+/* Better text contrast in dark mode */
+[data-theme="dark"] .text-foreground {
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .text-muted {
+  color: #94a3b8 !important;
+}
+
+[data-theme="dark"] .text-subtle {
+  color: #cbd5e1 !important;
 }
 
 body {
@@ -119,6 +136,47 @@ a {
 @media (max-width: 768px) {
   button, a, input, select, textarea {
     min-height: 44px;
+    min-width: 44px;
+  }
+  
+  /* Larger tap targets for mobile */
+  .btn-mobile {
+    @apply px-6 py-3 text-base;
+  }
+  
+  /* Better spacing on mobile */
+  .space-y-mobile > * + * {
+    margin-top: 1rem !important;
+  }
+  
+  /* Hide on mobile */
+  .hide-mobile {
+    display: none !important;
+  }
+  
+  /* Full width on mobile */
+  .full-mobile {
+    width: 100% !important;
+  }
+  
+  /* Reduce padding on mobile */
+  .px-mobile-reduced {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+}
+
+/* Tablet breakpoint */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .hide-tablet {
+    display: none !important;
+  }
+}
+
+/* Desktop */
+@media (min-width: 1024px) {
+  .hide-desktop {
+    display: none !important;
   }
 }
 

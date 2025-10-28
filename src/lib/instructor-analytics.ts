@@ -1,4 +1,4 @@
-import { differenceInDays } from "date-fns";
+import { differenceInDays, format } from "date-fns";
 import type { ClassStudent, ClassSummary, PerformanceLevel } from "./types";
 
 export interface ClassSnapshot {
@@ -67,6 +67,7 @@ export interface ExportableStudentRow extends SnapshotStudent {
   className: string;
   gender: "male" | "female";
   age: number;
+  classAverageOverallScore: number | null;
 }
 
 export const performanceLevels: PerformanceLevel[] = [
@@ -338,6 +339,7 @@ export function buildExportRows(
       className: snapshot.className,
       gender: student.gender,
       age: student.age,
+      classAverageOverallScore: snapshot.averageOverallScore ?? null,
     }));
   });
 }
@@ -353,12 +355,59 @@ export const DEFAULT_EXPORT_COLUMNS: ExportColumn[] = [
   { key: "age", label: "อายุ" },
   { key: "className", label: "ชั้นเรียน" },
   { key: "overallScore", label: "คะแนนรวม" },
+  { key: "classAverageOverallScore", label: "ค่าเฉลี่ยชั้นเรียน" },
   { key: "performanceLevel", label: "ระดับผลงาน" },
   { key: "lastTestDate", label: "วันที่บันทึกล่าสุด" },
 ];
 
+const genderLabels: Record<ExportableStudentRow["gender"], string> = {
+  male: "ชาย",
+  female: "หญิง",
+};
+
+const performanceLabels: Record<PerformanceLevel, string> = {
+  excellent: "ดีเยี่ยม",
+  good: "ดี",
+  average: "ปานกลาง",
+  needs_improvement: "ต้องพัฒนา",
+};
+
+function formatDateValue(value: string | null | undefined): string {
+  if (!value) return "ยังไม่เคยบันทึก";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+  return format(date, "dd/MM/yyyy");
+}
+
+function formatValue(row: ExportableStudentRow, key: keyof ExportableStudentRow): string {
+  const value = row[key];
+  if (value === null || value === undefined) {
+    return "";
+  }
+
+  switch (key) {
+    case "gender":
+      return genderLabels[value as ExportableStudentRow["gender"]] ?? String(value);
+    case "performanceLevel":
+      return performanceLabels[value as PerformanceLevel] ?? String(value);
+    case "overallScore":
+    case "classAverageOverallScore": {
+      if (typeof value === "number" && Number.isFinite(value)) {
+        return value.toFixed(1);
+      }
+      return "";
+    }
+    case "lastTestDate":
+      return formatDateValue(value as string | null | undefined);
+    default:
+      return String(value);
+  }
+}
+
 export function exportToCsv(rows: ExportableStudentRow[], columns: ExportColumn[]) {
-  if (rows.length === 0) {
+  if (rows.length === 0 || columns.length === 0) {
     return;
   }
 
@@ -366,15 +415,19 @@ export function exportToCsv(rows: ExportableStudentRow[], columns: ExportColumn[
   const lines = rows.map((row) =>
     columns
       .map((column) => {
-        const value = row[column.key];
-        if (value === null || value === undefined) return "";
-        if (typeof value === "number") return value.toString();
-        return `"${String(value).replace(/"/g, '""')}"`;
+        const formatted = formatValue(row, column.key);
+        if (formatted === "") {
+          return "";
+        }
+        if (/[";,]/.test(formatted) || /^\s|\s$/.test(formatted)) {
+          return `"${formatted.replace(/"/g, '""')}"`;
+        }
+        return formatted;
       })
       .join(","),
   );
 
-  const csvContent = [header, ...lines].join("\n");
+  const csvContent = `\ufeff${[header, ...lines].join("\r\n")}`;
 
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -391,4 +444,3 @@ export function exportToCsv(rows: ExportableStudentRow[], columns: ExportColumn[
 export function exportToPrintablePdf(_rows: ExportableStudentRow[], _columns: ExportColumn[]) {
   console.warn("PDF export is disabled");
 }
-
