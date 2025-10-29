@@ -216,8 +216,8 @@ export function StandardsManagement({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button 
-            variant="secondary" 
+          <Button
+            variant="secondary"
             onClick={() => {
               console.log('Help button clicked, current state:', helpDialogOpen);
               setHelpDialogOpen(true);
@@ -239,8 +239,8 @@ export function StandardsManagement({
       </div>
 
       {/* Help Dialog */}
-      <Dialog 
-        open={helpDialogOpen} 
+      <Dialog
+        open={helpDialogOpen}
         onOpenChange={(open) => {
           console.log('Dialog onOpenChange called with:', open);
           setHelpDialogOpen(open);
@@ -311,16 +311,26 @@ export function StandardsManagement({
           }
         }}
       >
-        <DialogContent className="max-w-2xl">
+        {/* ===== ⬇️ ⬇️ ⬇️ จุดที่แก้ไข (วิธีที่ง่ายที่สุด) ⬇️ ⬇️ ⬇️ ===== */}
+        
+        {/* 1. สั่งให้ DialogContent เลื่อนได้ทั้งอัน เมื่อความสูงเกิน 85% ของจอ */}
+        <DialogContent className="max-w-2xl max-h-[85svh] overflow-y-auto">
+          
+          {/* ===== ⬆️ ⬆️ ⬆️ แก้ไขบรรทัดนี้ครับ ⬆️ ⬆️ ⬆️ ===== */}
+
           <DialogHeader>
             <DialogTitle>
               {creating ? "เพิ่มเกณฑ์มาตรฐานใหม่" : "แก้ไขเกณฑ์มาตรฐาน"}
             </DialogTitle>
             <DialogDescription>
-              กำหนดช่วงอายุและเกณฑ์การประเมินสำหรับการทดสอบสมรรถภาพกายในแต่ละหมวดหมู่
+              กำหนดช่วงอายุและเกณฑ์การประเมินสำหรับการทดสอบสมรรถภาพกายในแต่ละหมวดหมู่2222
             </DialogDescription>
           </DialogHeader>
+          
+          {/* 2. คืนค่า <form> กลับเป็นแบบเดิม (ลบ flex-col, flex-1, overflow-hidden ออก) */}
           <form className="space-y-5" onSubmit={handleSubmit}>
+            
+            {/* 3. ลบ div ที่ครอบ (flex-1 overflow-y-auto) ออก คืนค่าเดิม */}
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <label className="mb-1 block text-sm font-medium">ประเภทการทดสอบ</label>
@@ -338,7 +348,7 @@ export function StandardsManagement({
                 </Select>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium">เพศ</label>
+                <label className="mb-1 block text-sm font-medium">เพศ222</label>
                 <Select
                   value={formData.gender}
                   onChange={(event) =>
@@ -422,6 +432,7 @@ export function StandardsManagement({
               </div>
             </div>
 
+            {/* 4. คืนค่า div ของปุ่ม กลับเป็นแบบเดิม (ลบ pt-4 ออก) */}
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="secondary" onClick={cancelForm}>
                 <X className="mr-2 h-4 w-4" />
@@ -433,6 +444,7 @@ export function StandardsManagement({
               </Button>
             </div>
           </form>
+          
         </DialogContent>
       </Dialog>
 
@@ -614,4 +626,3 @@ export function StandardsManagement({
     </div>
   );
 }
-
